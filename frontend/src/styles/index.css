@@ -13,6 +13,7 @@
   --color-app-text: #202C28;
   --color-app-muted: #68756E;
   --color-app-border: #E3E8E2;
+  --color-app-error: #DC2626;
 }
 
 @layer base {
@@ -22,12 +23,15 @@
     color: var(--color-app-text);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
-    min-height: 100vh;
+    min-height: 100dvh;
     background-color: var(--color-app-bg);
     color: var(--color-app-text);
+    overflow-x: clip;
+    padding-bottom: env(safe-area-inset-bottom);
   }
 }
