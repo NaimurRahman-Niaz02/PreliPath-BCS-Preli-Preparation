@@ -1,1 +1,42 @@
-"""Data models package (reserved for upcoming persistence models)."""
+"""Central registry of all PreliPath SQLAlchemy ORM models."""
+
+from app.models.administration import AdminAuditLog, PlatformSetting
+from app.models.authentication import AuthAccount, AuthSession, PasswordResetToken
+from app.models.examination import ExamAttempt, ExamAttemptQuestion, ExamMode
+from app.models.learning import AIInteraction, MistakeVaultItem, MistakeVaultReview
+from app.models.practice import PracticeSession, PracticeSessionQuestion
+from app.models.question_bank import Question, QuestionImportBatch, Subject, Topic
+from app.models.subscription import (
+    PaymentTransaction,
+    PlanEntitlement,
+    Subscription,
+    SubscriptionPlan,
+    UserDailyUsage,
+)
+from app.models.user import User
+
+__all__ = [
+    "AIInteraction",
+    "AdminAuditLog",
+    "AuthAccount",
+    "AuthSession",
+    "ExamAttempt",
+    "ExamAttemptQuestion",
+    "ExamMode",
+    "MistakeVaultItem",
+    "MistakeVaultReview",
+    "PasswordResetToken",
+    "PaymentTransaction",
+    "PlanEntitlement",
+    "PlatformSetting",
+    "PracticeSession",
+    "PracticeSessionQuestion",
+    "Question",
+    "QuestionImportBatch",
+    "Subject",
+    "Subscription",
+    "SubscriptionPlan",
+    "Topic",
+    "User",
+    "UserDailyUsage",
+]

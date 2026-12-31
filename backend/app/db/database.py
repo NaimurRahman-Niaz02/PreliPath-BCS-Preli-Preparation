@@ -1,17 +1,14 @@
-"""SQLAlchemy 2.x engine, session factory, and declarative base."""
+"""SQLAlchemy 2.x engine and session factory configuration."""
 
 from sqlalchemy import Engine, create_engine
-from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings, validate_database_url
-
-
-class Base(DeclarativeBase):
-    """Declarative base class for SQLAlchemy ORM models."""
+from app.db.base import Base
 
 
 def create_db_engine(database_url: str | None = None) -> Engine:
-    """Create a SQLAlchemy engine with pre-ping enabled."""
+    """Create a SQLAlchemy engine with connection pool pre-ping enabled."""
     validated_url = validate_database_url(
         database_url if database_url is not None else settings.database_url
     )
@@ -58,3 +55,6 @@ def get_session_factory() -> sessionmaker[Session]:
             class_=Session,
         )
     return SessionLocal
+
+
+__all__ = ["Base", "SessionLocal", "create_db_engine", "engine", "get_engine", "get_session_factory"]
