@@ -3,11 +3,12 @@
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 from dotenv import load_dotenv
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
-load_dotenv(BACKEND_DIR / ".env")
+load_dotenv(BACKEND_DIR / ".env", override=True)
 
 
 def _parse_origins(raw_origins: str | None) -> list[str]:
@@ -20,6 +21,33 @@ def _parse_origins(raw_origins: str | None) -> list[str]:
         return default_origins
     origins = [origin.strip() for origin in raw_origins.split(",") if origin.strip()]
     return origins or default_origins
+
+
+def validate_database_url(database_url: str | None) -> str:
+    """Validate that DATABASE_URL is present and non-empty."""
+    if not database_url or not database_url.strip():
+        raise ValueError(
+            "DATABASE_URL environment variable is required and cannot be empty."
+        )
+    return database_url.strip()
+
+
+def redact_database_url(database_url: str | None) -> str:
+    """Return a credential-redacted database URL safe for logs and diagnostics."""
+    if not database_url or not database_url.strip():
+        return "<not-configured>"
+
+    parsed = urlsplit(database_url.strip())
+    if not parsed.hostname:
+        return "<configured>"
+
+    netloc = parsed.hostname
+    if parsed.port:
+        netloc = f"{netloc}:{parsed.port}"
+    if parsed.username:
+        netloc = f"{parsed.username}:***@{netloc}"
+
+    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, ""))
 
 
 @dataclass(frozen=True)
@@ -45,6 +73,13 @@ class Settings:
     cors_origins: list[str] = field(
         default_factory=lambda: _parse_origins(os.getenv("CORS_ORIGINS"))
     )
+    database_url: str = field(
+        default_factory=lambda: os.getenv("DATABASE_URL", "").strip()
+    )
+
+    def require_database_url(self) -> str:
+        """Return a validated DATABASE_URL or raise ValueError if missing."""
+        return validate_database_url(self.database_url)
 
 
 settings = Settings()
