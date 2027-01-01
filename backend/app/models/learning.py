@@ -114,6 +114,13 @@ class MistakeVaultReview(UUIDPrimaryKeyMixin, Base):
             "vault_item_id",
             "reviewed_at",
         ),
+        Index(
+            "uq_mistake_vault_reviews_item_idempotency",
+            "vault_item_id",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+        ),
     )
 
     vault_item_id: Mapped[uuid.UUID] = mapped_column(
@@ -123,6 +130,7 @@ class MistakeVaultReview(UUIDPrimaryKeyMixin, Base):
     )
     selected_answer: Mapped[str | None] = mapped_column(CHAR(1), nullable=True)
     result_status: Mapped[str] = mapped_column(String(20), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(80), nullable=True)
     reviewed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

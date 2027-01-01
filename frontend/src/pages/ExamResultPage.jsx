@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { AlertCircle, ArrowLeft, History, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, BookmarkX, History, Loader2, RefreshCw, RotateCcw } from 'lucide-react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import ExamQuestionReview from '../components/exams/ExamQuestionReview'
 import ExamResultSummary from '../components/exams/ExamResultSummary'
@@ -125,6 +125,16 @@ export default function ExamResultPage() {
                   )}
                   <span>আবার পরীক্ষা দিন</span>
                 </button>
+              ) : null}
+
+              {result.incorrect_count > 0 || result.unanswered_count > 0 ? (
+                <Link
+                  to="/mistake-vault"
+                  className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-brand-maroon/30 bg-brand-cream/65 px-4 py-2 text-sm font-semibold text-brand-maroon hover:bg-brand-cream"
+                >
+                  <BookmarkX className="h-4 w-4" aria-hidden="true" />
+                  <span>ভুলের খাতায় অনুশীলন করুন</span>
+                </Link>
               ) : null}
 
               <Link

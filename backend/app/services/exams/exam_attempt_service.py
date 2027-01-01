@@ -141,6 +141,17 @@ def _finalize_attempt_locked(
     attempt.submission_type = submission_type
     attempt.submitted_at = _ensure_utc(submitted_at)
     attempt.status = "submitted" if submission_type == "manual" else "auto_submitted"
+
+    from app.services.learning.mistake_vault_service import (
+        collect_mistakes_from_finalized_attempt,
+    )
+
+    collect_mistakes_from_finalized_attempt(
+        db,
+        attempt.user_id,
+        questions,
+        finalized_at=attempt.submitted_at,
+    )
     db.flush()
     return attempt
 

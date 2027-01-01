@@ -16,6 +16,8 @@ import ExamHistoryPage from './pages/ExamHistoryPage'
 import ExamPage from './pages/ExamPage'
 import ExamResultPage from './pages/ExamResultPage'
 import LandingPage from './pages/LandingPage'
+import MistakeVaultItemPage from './pages/MistakeVaultItemPage'
+import MistakeVaultPage from './pages/MistakeVaultPage'
 import PastExamsPage from './pages/PastExamsPage'
 import PlansPage from './pages/PlansPage'
 import PracticePage from './pages/PracticePage'
@@ -64,7 +66,19 @@ export default function App() {
         />
         <Route
           path="/mistake-vault"
-          element={<ComingSoonPage featureId="mistake-vault" />}
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <MistakeVaultPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/mistake-vault/:itemId"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <MistakeVaultItemPage />
+            </ProtectedRoute>
+          }
         />
 
         <Route

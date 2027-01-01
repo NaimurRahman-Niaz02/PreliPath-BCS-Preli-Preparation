@@ -594,12 +594,12 @@ def test_timer_expiration_auto_submit_and_history_isolation(
     assert [row["attempt_id"] for row in history["items"]] == [attempt2_id, attempt_id]
     assert list_user_exam_history(db_session, other_user)["pagination"]["total_items"] == 0
 
-    # Mistake Vault isolation check: ZERO rows written
+    # Mistake Vault collection check: items collected from unanswered/incorrect exam results, zero review rows written
     vault_items_after = int(
         db_session.scalar(select(func.count(MistakeVaultItem.id))) or 0
     )
     vault_reviews_after = int(
         db_session.scalar(select(func.count(MistakeVaultReview.id))) or 0
     )
-    assert vault_items_after == vault_items_before
+    assert vault_items_after > vault_items_before
     assert vault_reviews_after == vault_reviews_before

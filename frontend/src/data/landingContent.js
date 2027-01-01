@@ -51,7 +51,7 @@ export const PRIMARY_NAV_ITEMS = [
     subtitle: 'Vuler Khata',
     to: '/mistake-vault',
     Icon: BookmarkX,
-    comingSoon: true,
+    comingSoon: false,
     description: 'যেসব প্রশ্নে ভুল হয়েছে, সেগুলো পুনরায় পর্যালোচনার ধারণা।',
   },
 ]
