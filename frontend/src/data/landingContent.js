@@ -24,7 +24,7 @@ export const PRIMARY_NAV_ITEMS = [
     subtitle: 'Porikkha',
     to: '/exams',
     Icon: ClipboardCheck,
-    comingSoon: true,
+    comingSoon: false,
     description: 'নিজের প্রস্তুতি যাচাই করতে পরীক্ষাভিত্তিক অনুশীলনের অভিজ্ঞতা।',
   },
   {
@@ -42,7 +42,7 @@ export const PRIMARY_NAV_ITEMS = [
     subtitle: 'Samprotik Folafol',
     to: '/results',
     Icon: BarChart3,
-    comingSoon: true,
+    comingSoon: false,
     description: 'নিজের সাম্প্রতিক পারফরম্যান্স এক জায়গায় দেখার সুবিধা।',
   },
   {

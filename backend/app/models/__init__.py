@@ -9,7 +9,13 @@ from app.models.authentication import (
     PasswordResetToken,
     PendingRegistration,
 )
-from app.models.examination import ExamAttempt, ExamAttemptQuestion, ExamMode
+from app.models.examination import (
+    Exam,
+    ExamAttempt,
+    ExamAttemptQuestion,
+    ExamMode,
+    ExamQuestion,
+)
 from app.models.learning import AIInteraction, MistakeVaultItem, MistakeVaultReview
 from app.models.practice import PracticeSession, PracticeSessionQuestion
 from app.models.question_bank import Question, QuestionImportBatch, Subject, Topic
@@ -29,9 +35,11 @@ __all__ = [
     "AuthRateLimitEvent",
     "AuthRefreshToken",
     "AuthSession",
+    "Exam",
     "ExamAttempt",
     "ExamAttemptQuestion",
     "ExamMode",
+    "ExamQuestion",
     "MistakeVaultItem",
     "MistakeVaultReview",
     "PasswordResetToken",

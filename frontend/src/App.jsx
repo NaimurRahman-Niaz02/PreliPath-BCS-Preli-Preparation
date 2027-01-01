@@ -10,11 +10,18 @@ import VerifyEmail from './pages/authentication/VerifyEmail'
 import CheckoutPage from './pages/CheckoutPage'
 import ComingSoonPage from './pages/ComingSoonPage'
 import DashboardPage from './pages/DashboardPage'
+import ExamAttemptPage from './pages/ExamAttemptPage'
+import ExamDetailsPage from './pages/ExamDetailsPage'
+import ExamHistoryPage from './pages/ExamHistoryPage'
+import ExamPage from './pages/ExamPage'
+import ExamResultPage from './pages/ExamResultPage'
 import LandingPage from './pages/LandingPage'
+import PastExamsPage from './pages/PastExamsPage'
 import PlansPage from './pages/PlansPage'
 import PracticePage from './pages/PracticePage'
 import SetupStatusPage from './pages/SetupStatusPage'
 import SubjectQuestionsPage from './pages/SubjectQuestionsPage'
+import UpcomingExamsPage from './pages/UpcomingExamsPage'
 import ProtectedRoute from './routes/ProtectedRoute'
 import PublicOnlyRoute from './routes/PublicOnlyRoute'
 
@@ -25,10 +32,36 @@ export default function App() {
         <Route path="/" element={<LandingPage />} />
         <Route path="/plans" element={<PlansPage />} />
         <Route path="/setup" element={<SetupStatusPage />} />
-        <Route path="/exams" element={<ComingSoonPage featureId="exams" />} />
+        <Route path="/exams" element={<ExamPage />} />
+        <Route path="/exams/upcoming" element={<UpcomingExamsPage />} />
+        <Route path="/exams/past" element={<PastExamsPage />} />
+        <Route path="/exams/:examSlug" element={<ExamDetailsPage />} />
+        <Route
+          path="/exam-attempts/:attemptId"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <ExamAttemptPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/exam-attempts/:attemptId/result"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <ExamResultPage />
+            </ProtectedRoute>
+          }
+        />
         <Route path="/practice" element={<PracticePage />} />
         <Route path="/practice/subject/:subjectSlug" element={<SubjectQuestionsPage />} />
-        <Route path="/results" element={<ComingSoonPage featureId="results" />} />
+        <Route
+          path="/results"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <ExamHistoryPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/mistake-vault"
           element={<ComingSoonPage featureId="mistake-vault" />}

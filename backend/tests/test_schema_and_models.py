@@ -44,6 +44,8 @@ EXPECTED_TABLES: frozenset[str] = frozenset(
         "questions",
         "question_import_batches",
         "exam_modes",
+        "exams",
+        "exam_questions",
         "exam_attempts",
         "exam_attempt_questions",
         "practice_sessions",
