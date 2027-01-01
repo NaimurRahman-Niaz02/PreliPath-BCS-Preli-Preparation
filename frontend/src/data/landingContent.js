@@ -33,8 +33,8 @@ export const PRIMARY_NAV_ITEMS = [
     subtitle: 'Onushilon',
     to: '/practice',
     Icon: BookOpenCheck,
-    comingSoon: true,
-    description: 'বিষয়ভিত্তিক অনুশীলনের মাধ্যমে প্রস্তুতি আরও শক্তিশালী করার পরিকল্পনা।',
+    comingSoon: false,
+    description: 'বিষয়ভিত্তিক অনুশীলনের মাধ্যমে প্রস্তুতি আরও শক্তিশালী করুন।',
   },
   {
     id: 'results',
@@ -102,7 +102,9 @@ export const VALUE_PROPOSITIONS = [
   },
 ]
 
-export const PLATFORM_FEATURES = PRIMARY_NAV_ITEMS.filter((item) => item.comingSoon)
+export const PLATFORM_FEATURES = PRIMARY_NAV_ITEMS.filter(
+  (item) => item.id !== 'home'
+)
 
 export const HOW_IT_WORKS_STEPS = [
   {

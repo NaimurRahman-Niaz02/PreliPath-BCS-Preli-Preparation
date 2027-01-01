@@ -12,7 +12,9 @@ import ComingSoonPage from './pages/ComingSoonPage'
 import DashboardPage from './pages/DashboardPage'
 import LandingPage from './pages/LandingPage'
 import PlansPage from './pages/PlansPage'
+import PracticePage from './pages/PracticePage'
 import SetupStatusPage from './pages/SetupStatusPage'
+import SubjectQuestionsPage from './pages/SubjectQuestionsPage'
 import ProtectedRoute from './routes/ProtectedRoute'
 import PublicOnlyRoute from './routes/PublicOnlyRoute'
 
@@ -24,7 +26,8 @@ export default function App() {
         <Route path="/plans" element={<PlansPage />} />
         <Route path="/setup" element={<SetupStatusPage />} />
         <Route path="/exams" element={<ComingSoonPage featureId="exams" />} />
-        <Route path="/practice" element={<ComingSoonPage featureId="practice" />} />
+        <Route path="/practice" element={<PracticePage />} />
+        <Route path="/practice/subject/:subjectSlug" element={<SubjectQuestionsPage />} />
         <Route path="/results" element={<ComingSoonPage featureId="results" />} />
         <Route
           path="/mistake-vault"

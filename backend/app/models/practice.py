@@ -20,14 +20,14 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.db.base import Base, UUIDPrimaryKeyMixin, utc_now
+from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utc_now
 
 if TYPE_CHECKING:
     from app.models.question_bank import Question, Subject, Topic
     from app.models.user import User
 
 
-class PracticeSession(UUIDPrimaryKeyMixin, Base):
+class PracticeSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """Untimed subject, topic, or mixed MCQ practice session."""
 
     __tablename__ = "practice_sessions"
@@ -60,6 +60,9 @@ class PracticeSession(UUIDPrimaryKeyMixin, Base):
         PG_UUID(as_uuid=True),
         ForeignKey("topics.id", ondelete="SET NULL"),
         nullable=True,
+    )
+    selected_filters: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB, nullable=True
     )
     session_type: Mapped[str] = mapped_column(String(20), nullable=False)
     status: Mapped[str] = mapped_column(

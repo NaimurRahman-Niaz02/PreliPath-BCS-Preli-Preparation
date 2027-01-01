@@ -5,6 +5,7 @@ from fastapi import APIRouter
 from app.api.routes.admin import router as admin_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.health import router as health_router
+from app.api.routes.practice import router as practice_router
 from app.api.routes.subscriptions import router as subscriptions_router
 from app.core.config import settings
 
@@ -13,3 +14,4 @@ api_router.include_router(health_router)
 api_router.include_router(auth_router)
 api_router.include_router(admin_router)
 api_router.include_router(subscriptions_router)
+api_router.include_router(practice_router)

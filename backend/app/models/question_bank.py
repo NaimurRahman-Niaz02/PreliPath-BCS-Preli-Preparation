@@ -48,6 +48,9 @@ class Subject(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     topics: Mapped[list[Topic]] = relationship(
         back_populates="subject", passive_deletes=True
     )
+    questions: Mapped[list[Question]] = relationship(
+        back_populates="subject", passive_deletes=True
+    )
 
 
 class Topic(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -112,6 +115,7 @@ class QuestionImportBatch(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         Integer, nullable=False, default=0, server_default="0"
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False)
+    error_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     uploaded_by: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("users.id", ondelete="SET NULL"),
@@ -131,6 +135,12 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "correct_option IN ('A', 'B', 'C', 'D')",
             name="correct_option",
         ),
+        CheckConstraint("question_number > 0", name="question_number_positive"),
+        UniqueConstraint(
+            "subject_id",
+            "question_number",
+            name="uq_questions_subject_id_question_number",
+        ),
         Index(
             "uq_questions_source_key_external_id",
             "source_key",
@@ -141,13 +151,28 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             ),
         ),
         Index("ix_questions_topic_id_is_active", "topic_id", "is_active"),
+        Index(
+            "ix_questions_subject_id_active_number",
+            "subject_id",
+            "is_active",
+            "question_number",
+        ),
+        Index("ix_questions_content_hash", "content_hash"),
+        Index("ix_questions_exam_name_exam_year", "exam_name", "exam_year"),
+        Index("ix_questions_is_active_difficulty", "is_active", "difficulty"),
     )
 
+    subject_id: Mapped[uuid.UUID] = mapped_column(
+        PG_UUID(as_uuid=True),
+        ForeignKey("subjects.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
     topic_id: Mapped[uuid.UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("topics.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    question_number: Mapped[int] = mapped_column(Integer, nullable=False)
     source_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
     source_external_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     import_batch_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -164,6 +189,12 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
     language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     difficulty: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    exam_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    exam_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    question_type: Mapped[str | None] = mapped_column(
+        String(30), nullable=True, default="mcq", server_default="mcq"
+    )
+    content_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
@@ -178,6 +209,7 @@ class Question(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
 
+    subject: Mapped[Subject] = relationship(back_populates="questions")
     topic: Mapped[Topic] = relationship(back_populates="questions")
     import_batch: Mapped[QuestionImportBatch | None] = relationship(
         back_populates="questions"

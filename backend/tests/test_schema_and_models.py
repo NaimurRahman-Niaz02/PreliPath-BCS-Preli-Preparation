@@ -101,6 +101,18 @@ def test_schema_tables_constraints_and_indexes_exist() -> None:
     }
     assert "ck_questions_correct_option" in question_checks
 
+    question_indexes = {idx["name"] for idx in inspector.get_indexes("questions")}
+    assert "ix_questions_content_hash" in question_indexes
+    assert "ix_questions_exam_name_exam_year" in question_indexes
+    assert "ix_questions_is_active_difficulty" in question_indexes
+    assert "ix_questions_subject_id_active_number" in question_indexes
+
+    question_uqs = {
+        tuple(uq["column_names"])
+        for uq in inspector.get_unique_constraints("questions")
+    }
+    assert ("subject_id", "question_number") in question_uqs
+
     attempt_uqs = {
         tuple(uq["column_names"])
         for uq in inspector.get_unique_constraints("exam_attempt_questions")
@@ -237,7 +249,9 @@ def test_database_constraints_enforced(db_session: Session) -> None:
         with db_session.begin_nested():
             db_session.add(
                 Question(
+                    subject_id=topic.subject_id,
                     topic_id=topic.id,
+                    question_number=998,
                     source_key=SOURCE_KEY,
                     source_external_id="1",
                     question_text="Duplicate question",
@@ -255,7 +269,9 @@ def test_database_constraints_enforced(db_session: Session) -> None:
         with db_session.begin_nested():
             db_session.add(
                 Question(
+                    subject_id=topic.subject_id,
                     topic_id=topic.id,
+                    question_number=999,
                     question_text="Invalid option question",
                     option_a="A",
                     option_b="B",
