@@ -21,9 +21,14 @@ function mapApiErrorToAuthError(error, fallbackEmail = null) {
     )
   }
 
-  const payload = error.details && typeof error.details === 'object' ? error.details : {}
+  const payload =
+    error.details && typeof error.details === 'object'
+      ? error.details.detail && typeof error.details.detail === 'object' && !Array.isArray(error.details.detail)
+        ? error.details.detail
+        : error.details
+      : {}
   const backendCode = payload.status || payload.code || error.code
-  const fieldErrors = extractFieldErrors(payload)
+  const fieldErrors = extractFieldErrors(error.details)
   const retryAfter =
     typeof payload.retry_after_seconds === 'number' ? payload.retry_after_seconds : null
   const email = typeof payload.email === 'string' ? payload.email : fallbackEmail
@@ -65,12 +70,55 @@ function mapApiErrorToAuthError(error, fallbackEmail = null) {
   }
 
   if (backendCode === AUTH_STATUS.ALREADY_VERIFIED || error.status === 409) {
+    if (backendCode === AUTH_STATUS.ACCOUNT_LINKING_REQUIRED) {
+      return new AuthServiceError(
+        typeof payload.message === 'string' && payload.message
+          ? payload.message
+          : 'এই ইমেইল ঠিকানায় ইতিমধ্যেই একটি পাসওয়ার্ড অ্যাকাউন্ট রয়েছে। অনুগ্রহ করে পাসওয়ার্ড দিয়ে লগইন করে Google লিংক করুন।',
+        {
+          code: AUTH_STATUS.ACCOUNT_LINKING_REQUIRED,
+          status: error.status,
+          email,
+          details: payload,
+        }
+      )
+    }
     return new AuthServiceError(
-      'এই ইমেইল ঠিকানা দিয়ে ইতিমধ্যেই একটি যাচাইকৃত অ্যাকাউন্ট রয়েছে। অনুগ্রহ করে লগইন করুন।',
+      typeof payload.message === 'string' && payload.message
+        ? payload.message
+        : 'এই ইমেইল ঠিকানা দিয়ে ইতিমধ্যেই একটি যাচাইকৃত অ্যাকাউন্ট রয়েছে। অনুগ্রহ করে লগইন করুন।',
       {
         code: AUTH_STATUS.ALREADY_VERIFIED,
         status: error.status,
         email,
+        details: payload,
+      }
+    )
+  }
+
+  if (backendCode === AUTH_STATUS.EMAIL_DELIVERY_FAILED) {
+    return new AuthServiceError(
+      typeof payload.message === 'string' && payload.message
+        ? payload.message
+        : 'যাচাইকরণ ইমেইল পাঠানো যায়নি। অনুগ্রহ করে কিছুক্ষণ পর আবার চেষ্টা করুন।',
+      {
+        code: AUTH_STATUS.EMAIL_DELIVERY_FAILED,
+        status: error.status,
+        retryAfterSeconds: retryAfter,
+        email,
+        details: payload,
+      }
+    )
+  }
+
+  if (backendCode === AUTH_STATUS.GOOGLE_NOT_CONFIGURED) {
+    return new AuthServiceError(
+      typeof payload.message === 'string' && payload.message
+        ? payload.message
+        : 'Google সাইন-ইন সার্ভার কনফিগার করা হয়নি।',
+      {
+        code: AUTH_STATUS.GOOGLE_NOT_CONFIGURED,
+        status: error.status,
         details: payload,
       }
     )
@@ -173,6 +221,7 @@ export const apiAuthAdapter = {
           retryAfterSeconds:
             typeof data?.retry_after_seconds === 'number' ? data.retry_after_seconds : 60,
           message: data?.message || null,
+          emailDeliveryStatus: data?.email_delivery_status || null,
           passwordPolicy: data?.password_policy || null,
         }
       }
@@ -202,6 +251,7 @@ export const apiAuthAdapter = {
           retryAfterSeconds:
             typeof data?.retry_after_seconds === 'number' ? data.retry_after_seconds : 0,
           message: data?.message || null,
+          emailDeliveryStatus: data?.email_delivery_status || null,
         }
       }
 
@@ -332,6 +382,51 @@ export const apiAuthAdapter = {
       return await apiClient.get('/auth/password-policy', { skipAuth: true })
     } catch {
       return null
+    }
+  },
+
+  async listSessions() {
+    try {
+      return await apiClient.get('/auth/sessions', { credentials: 'include' })
+    } catch (error) {
+      throw mapApiErrorToAuthError(error)
+    }
+  },
+
+  async revokeSession(sessionId) {
+    try {
+      return await apiClient.delete(`/auth/sessions/${encodeURIComponent(sessionId)}`, {
+        credentials: 'include',
+      })
+    } catch (error) {
+      throw mapApiErrorToAuthError(error)
+    }
+  },
+
+  async linkGoogleAccount({ idToken }) {
+    try {
+      return await apiClient.post(
+        '/auth/link/google',
+        { id_token: idToken },
+        { credentials: 'include' }
+      )
+    } catch (error) {
+      throw mapApiErrorToAuthError(error)
+    }
+  },
+
+  async updateAccountPassword({ currentPassword = null, newPassword }) {
+    try {
+      const payload = { new_password: newPassword }
+      if (currentPassword) {
+        payload.current_password = currentPassword
+      }
+      const data = await apiClient.post('/auth/password', payload, {
+        credentials: 'include',
+      })
+      return data?.user || data
+    } catch (error) {
+      throw mapApiErrorToAuthError(error)
     }
   },
 }

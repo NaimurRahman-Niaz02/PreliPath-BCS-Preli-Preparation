@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 
 export default function ProtectedRoute({ children, allowedRoles = null }) {
-  const { isAuthenticated, isInitializing, user } = useAuth()
+  const { isAuthenticated, isInitializing, hasRole } = useAuth()
   const location = useLocation()
 
   if (isInitializing) {
@@ -26,11 +26,7 @@ export default function ProtectedRoute({ children, allowedRoles = null }) {
     return <Navigate to="/login" state={{ from: location }} replace />
   }
 
-  if (
-    Array.isArray(allowedRoles) &&
-    allowedRoles.length > 0 &&
-    !allowedRoles.includes(user?.role)
-  ) {
+  if (Array.isArray(allowedRoles) && allowedRoles.length > 0 && !hasRole(allowedRoles)) {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-app-bg px-4 py-8">
         <div className="w-full max-w-md rounded-2xl border border-app-border bg-app-surface p-6 text-center shadow-sm">

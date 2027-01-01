@@ -171,6 +171,12 @@ export default function CheckEmail() {
         </div>
 
         <AuthAlert variant="success" message={statusMessage} />
+        {pendingVerification?.emailDeliveryStatus === 'failed' && !errorMessage && (
+          <AuthAlert
+            variant="error"
+            message="আগের যাচাইকরণ ইমেইলটি পাঠানো যায়নি। অনুগ্রহ করে নিচের বোতামে ক্লিক করে আবার পাঠানোর চেষ্টা করুন।"
+          />
+        )}
         <AuthAlert variant="error" message={errorMessage}>
           {isExpiredPending && (
             <Link

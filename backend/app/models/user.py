@@ -80,3 +80,19 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     def _normalize_email(self, _key: str, value: str) -> str:
         """Normalize user emails to lowercase without surrounding whitespace."""
         return value.strip().lower()
+
+    @property
+    def has_password(self) -> bool:
+        """Return True if the account has a local password configured."""
+        return bool(self.password_hash)
+
+    @property
+    def auth_providers(self) -> list[str]:
+        """Return active authentication methods linked to this user identity."""
+        providers: list[str] = []
+        if self.password_hash:
+            providers.append("email")
+        for account in self.auth_accounts:
+            if account.provider not in providers:
+                providers.append(account.provider)
+        return providers

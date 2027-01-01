@@ -82,6 +82,7 @@ export function AuthProvider({ children }) {
       email: verificationResult.email,
       retryAfterSeconds: retrySeconds,
       availableAt: Date.now() + retrySeconds * 1000,
+      emailDeliveryStatus: verificationResult.emailDeliveryStatus || null,
       devPreviewPath: verificationResult.devPreviewPath || null,
     }
     setPendingVerification(pendingInfo)
@@ -277,6 +278,27 @@ export function AuthProvider({ children }) {
     return freshUser
   }, [])
 
+  const updateAccountPassword = useCallback(
+    async ({ currentPassword = null, newPassword }) => {
+      const updatedUser = await authService.updateAccountPassword({
+        currentPassword,
+        newPassword,
+      })
+      setUser(updatedUser)
+      return updatedUser
+    },
+    []
+  )
+
+  const linkGoogleAccount = useCallback(
+    async (idToken) => {
+      const result = await authService.linkGoogleAccount({ idToken })
+      await refreshCurrentUser()
+      return result
+    },
+    [refreshCurrentUser]
+  )
+
   const logout = useCallback(async () => {
     try {
       await authService.logout()
@@ -309,24 +331,73 @@ export function AuthProvider({ children }) {
   const isAuthenticated =
     authStatus === AUTH_STATE.AUTHENTICATED && Boolean(user)
 
+  const role = isAuthenticated ? user?.role || null : null
+  const isAdmin = isAuthenticated && role === 'admin'
+  const isStudent = isAuthenticated && role === 'student'
+
+  const authProviders = useMemo(() => {
+    if (!user) {
+      return []
+    }
+    if (Array.isArray(user.auth_providers) && user.auth_providers.length > 0) {
+      return user.auth_providers
+    }
+    return user.has_password ? ['email'] : []
+  }, [user])
+
+  const hasRole = useCallback(
+    (allowedRoles) => {
+      if (!isAuthenticated || !role) {
+        return false
+      }
+      if (!allowedRoles || (Array.isArray(allowedRoles) && allowedRoles.length === 0)) {
+        return true
+      }
+      const list = Array.isArray(allowedRoles) ? allowedRoles : [allowedRoles]
+      return list.includes(role)
+    },
+    [isAuthenticated, role]
+  )
+
+  const canAccess = useCallback(
+    ({ requiresAuth = true, allowedRoles = null } = {}) => {
+      if (!requiresAuth) {
+        return true
+      }
+      if (!isAuthenticated) {
+        return false
+      }
+      return hasRole(allowedRoles)
+    },
+    [hasRole, isAuthenticated]
+  )
+
   const value = useMemo(
     () => ({
       authStatus,
       isAuthenticated,
       isInitializing,
       user,
+      role,
+      isAdmin,
+      isStudent,
+      authProviders,
       pendingVerification,
       authMode,
       passwordPolicy,
+      hasRole,
+      canAccess,
       register,
       login,
       googleLogin,
+      linkGoogleAccount,
       verifyEmail,
       resendVerification,
       forgotPassword,
       resetPassword,
       refreshSession: refreshSessionToken,
       refreshCurrentUser,
+      updateAccountPassword,
       logout,
       logoutAll,
       clearPendingVerification,
@@ -336,18 +407,26 @@ export function AuthProvider({ children }) {
       isAuthenticated,
       isInitializing,
       user,
+      role,
+      isAdmin,
+      isStudent,
+      authProviders,
       pendingVerification,
       authMode,
       passwordPolicy,
+      hasRole,
+      canAccess,
       register,
       login,
       googleLogin,
+      linkGoogleAccount,
       verifyEmail,
       resendVerification,
       forgotPassword,
       resetPassword,
       refreshSessionToken,
       refreshCurrentUser,
+      updateAccountPassword,
       logout,
       logoutAll,
       clearPendingVerification,

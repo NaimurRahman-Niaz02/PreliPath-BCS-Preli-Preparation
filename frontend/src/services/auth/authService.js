@@ -69,4 +69,8 @@ export const authService = {
   logout: () => callWithAdapter('logout'),
   logoutAll: () => callWithAdapter('logoutAll'),
   getPasswordPolicy: () => callWithAdapter('getPasswordPolicy'),
+  listSessions: () => callWithAdapter('listSessions'),
+  revokeSession: (sessionId) => callWithAdapter('revokeSession', sessionId),
+  linkGoogleAccount: (payload) => callWithAdapter('linkGoogleAccount', payload),
+  updateAccountPassword: (payload) => callWithAdapter('updateAccountPassword', payload),
 }

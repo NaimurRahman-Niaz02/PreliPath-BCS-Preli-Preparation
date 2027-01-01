@@ -34,6 +34,7 @@ export default function Register() {
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [alreadyVerifiedEmail, setAlreadyVerifiedEmail] = useState('')
+  const [deliveryFailedEmail, setDeliveryFailedEmail] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [backendPolicy, setBackendPolicy] = useState(contextPolicy)
 
@@ -64,6 +65,8 @@ export default function Register() {
     setFieldErrors((prev) => ({ ...prev, [field]: '' }))
     setFormError('')
     setAlreadyVerifiedEmail('')
+    setDeliveryFailedEmail('')
+    setDeliveryFailedEmail('')
   }
 
   const validateForm = () => {
@@ -101,6 +104,7 @@ export default function Register() {
     event.preventDefault()
     setFormError('')
     setAlreadyVerifiedEmail('')
+    setDeliveryFailedEmail('')
 
     if (!validateForm()) {
       return
@@ -128,6 +132,14 @@ export default function Register() {
       if (error instanceof AuthServiceError) {
         if (error.code === AUTH_STATUS.ALREADY_VERIFIED) {
           setAlreadyVerifiedEmail(error.email || formValues.email.trim().toLowerCase())
+          setFormError(error.message)
+          return
+        }
+
+        if (error.code === AUTH_STATUS.EMAIL_DELIVERY_FAILED) {
+          setDeliveryFailedEmail(
+            error.email || formValues.email.trim().toLowerCase()
+          )
           setFormError(error.message)
           return
         }
@@ -203,6 +215,15 @@ export default function Register() {
               className="mt-1 inline-block font-semibold text-brand-forest underline underline-offset-2"
             >
               লগইন পৃষ্ঠায় যান
+            </Link>
+          )}
+          {deliveryFailedEmail && (
+            <Link
+              to="/check-email"
+              state={{ email: deliveryFailedEmail }}
+              className="mt-1 inline-block font-semibold text-brand-forest underline underline-offset-2"
+            >
+              পুনরায় যাচাইকরণ ইমেইল পাঠান
             </Link>
           )}
         </AuthAlert>

@@ -33,6 +33,7 @@ function toPublicUser(record) {
     role: record.role,
     target_bcs_batch: record.target_bcs_batch,
     is_active: record.is_active,
+    has_password: Boolean(record.password),
   }
 }
 
@@ -363,5 +364,45 @@ export const mockAuthAdapter = {
 
   async getPasswordPolicy() {
     return null
+  },
+
+  async listSessions() {
+    return { sessions: [] }
+  },
+
+  async revokeSession() {
+    return { status: 'session_revoked' }
+  },
+
+  async linkGoogleAccount() {
+    throw new AuthServiceError(
+      'Google অ্যাকাউন্ট লিংক করতে সক্রিয় ব্যাকএন্ড API প্রয়োজন।',
+      { code: AUTH_STATUS.GOOGLE_NOT_CONFIGURED, status: 501 }
+    )
+  },
+
+  async updateAccountPassword({ currentPassword = null, newPassword }) {
+    if (!activeMockSession) {
+      throw new AuthServiceError('লগইন করা নেই।', {
+        code: AUTH_STATUS.INVALID_CREDENTIALS,
+        status: 401,
+      })
+    }
+    const userRecord = usersByEmail.get(activeMockSession.email)
+    if (!userRecord) {
+      throw new AuthServiceError('ব্যবহারকারী পাওয়া যায়নি।', {
+        code: AUTH_STATUS.INVALID_CREDENTIALS,
+        status: 401,
+      })
+    }
+    if (userRecord.password && userRecord.password !== currentPassword) {
+      throw new AuthServiceError('বর্তমান পাসওয়ার্ডটি সঠিক নয়।', {
+        code: AUTH_STATUS.INVALID_CREDENTIALS,
+        status: 401,
+        fieldErrors: { current_password: 'বর্তমান পাসওয়ার্ডটি সঠিক নয়।' },
+      })
+    }
+    userRecord.password = newPassword
+    return toPublicUser(userRecord)
   },
 }

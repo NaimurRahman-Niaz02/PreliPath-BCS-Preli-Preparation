@@ -5,6 +5,8 @@ export const AUTH_STATUS = {
   INVALID_CREDENTIALS: 'invalid_credentials',
   ACCOUNT_INACTIVE: 'account_inactive',
   ALREADY_VERIFIED: 'already_verified',
+  ACCOUNT_LINKING_REQUIRED: 'account_linking_required',
+  EMAIL_DELIVERY_FAILED: 'email_delivery_failed',
   TOKEN_EXPIRED: 'token_expired',
   TOKEN_INVALID: 'token_invalid',
   TOKEN_USED: 'token_used',

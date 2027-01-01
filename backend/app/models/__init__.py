@@ -1,7 +1,13 @@
 """Central registry of all PreliPath SQLAlchemy ORM models."""
 
 from app.models.administration import AdminAuditLog, PlatformSetting
-from app.models.authentication import AuthAccount, AuthSession, PasswordResetToken
+from app.models.authentication import (
+    AuthAccount,
+    AuthRefreshToken,
+    AuthSession,
+    PasswordResetToken,
+    PendingRegistration,
+)
 from app.models.examination import ExamAttempt, ExamAttemptQuestion, ExamMode
 from app.models.learning import AIInteraction, MistakeVaultItem, MistakeVaultReview
 from app.models.practice import PracticeSession, PracticeSessionQuestion
@@ -19,6 +25,7 @@ __all__ = [
     "AIInteraction",
     "AdminAuditLog",
     "AuthAccount",
+    "AuthRefreshToken",
     "AuthSession",
     "ExamAttempt",
     "ExamAttemptQuestion",
@@ -27,6 +34,7 @@ __all__ = [
     "MistakeVaultReview",
     "PasswordResetToken",
     "PaymentTransaction",
+    "PendingRegistration",
     "PlanEntitlement",
     "PlatformSetting",
     "PracticeSession",
