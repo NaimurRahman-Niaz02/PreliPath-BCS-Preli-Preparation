@@ -1,7 +1,8 @@
 """Application configuration loaded from environment variables."""
 
-import os
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
+import os
 from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
@@ -23,6 +24,13 @@ def _parse_origins(raw_origins: str | None) -> list[str]:
     return origins or default_origins
 
 
+def _parse_csv_list(raw_value: str | None) -> list[str]:
+    """Parse a comma-separated configuration value into a trimmed list."""
+    if not raw_value:
+        return []
+    return [item.strip() for item in raw_value.split(",") if item.strip()]
+
+
 def _parse_bool(raw_value: str | None, default: bool) -> bool:
     if raw_value is None or raw_value.strip() == "":
         return default
@@ -37,6 +45,19 @@ def _parse_int(raw_value: str | None, default: int, minimum: int = 1) -> int:
     except ValueError:
         return default
     return parsed if parsed >= minimum else default
+
+
+def _parse_decimal(
+    raw_value: str | None,
+    default: str,
+    minimum: Decimal = Decimal("0.00"),
+) -> Decimal:
+    candidate = raw_value.strip() if raw_value and raw_value.strip() else default
+    try:
+        parsed = Decimal(candidate).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError):
+        return Decimal(default).quantize(Decimal("0.01"))
+    return parsed if parsed >= minimum else Decimal(default).quantize(Decimal("0.01"))
 
 
 def validate_database_url(database_url: str | None) -> str:
@@ -169,6 +190,9 @@ class Settings:
     rate_limit_window_seconds: int = field(
         default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_WINDOW_SECONDS"), 300)
     )
+    rate_limit_ip_multiplier: int = field(
+        default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_IP_MULTIPLIER"), 5)
+    )
     rate_limit_login_max: int = field(
         default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_LOGIN_MAX"), 10)
     )
@@ -181,10 +205,61 @@ class Settings:
     rate_limit_forgot_max: int = field(
         default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_FORGOT_MAX"), 5)
     )
+    rate_limit_google_ip_max: int = field(
+        default_factory=lambda: _parse_int(os.getenv("RATE_LIMIT_GOOGLE_IP_MAX"), 20)
+    )
+    rate_limit_verify_email_ip_max: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("RATE_LIMIT_VERIFY_EMAIL_IP_MAX"), 20
+        )
+    )
+    rate_limit_reset_password_ip_max: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("RATE_LIMIT_RESET_PASSWORD_IP_MAX"), 10
+        )
+    )
+    trusted_proxy_ips: list[str] = field(
+        default_factory=lambda: _parse_csv_list(os.getenv("TRUSTED_PROXY_IPS"))
+    )
+    auth_cleanup_interval_seconds: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("AUTH_CLEANUP_INTERVAL_SECONDS"), 900
+        )
+    )
 
     # Password policy
     password_min_length: int = 8
     password_max_length: int = 128
+
+    # Subscription & simulated checkout settings
+    # SECURITY WARNING: Enabling SIMULATED_CHECKOUT_ENABLED permits instant Pro activation
+    # without processing real money. Keep false in real production payment environments.
+    simulated_checkout_enabled: bool = field(
+        default_factory=lambda: _parse_bool(
+            os.getenv("SIMULATED_CHECKOUT_ENABLED"), True
+        )
+    )
+    simulated_checkout_expire_minutes: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("SIMULATED_CHECKOUT_EXPIRE_MINUTES"), 30
+        )
+    )
+    subscription_currency: str = field(
+        default_factory=lambda: (
+            os.getenv("SUBSCRIPTION_CURRENCY", "BDT").strip().upper() or "BDT"
+        )[:3]
+    )
+    # Demo configurable pricing (update before commercial launch)
+    pro_monthly_price: Decimal = field(
+        default_factory=lambda: _parse_decimal(
+            os.getenv("PRO_MONTHLY_PRICE"), "199.00", minimum=Decimal("1.00")
+        )
+    )
+    pro_yearly_price: Decimal = field(
+        default_factory=lambda: _parse_decimal(
+            os.getenv("PRO_YEARLY_PRICE"), "1990.00", minimum=Decimal("1.00")
+        )
+    )
 
     def require_database_url(self) -> str:
         """Return a validated DATABASE_URL or raise ValueError if missing."""

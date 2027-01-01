@@ -3,11 +3,12 @@
 from datetime import datetime, timedelta, timezone
 import logging
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.rate_limit import PostgreSQLRateLimiter
 from app.core.security import (
     generate_opaque_token,
     hash_opaque_token,
@@ -300,6 +301,23 @@ def verify_email_and_create_session(
     now = datetime.now(timezone.utc)
     token_hash = hash_opaque_token(raw_token.strip())
 
+    pending_email = db.scalar(
+        select(PendingRegistration.email).where(
+            PendingRegistration.verification_token_hash == token_hash
+        )
+    )
+    if pending_email is None:
+        raise AuthDomainError(
+            "যাচাইকরণ লিংকটি সঠিক নয় অথবা ইতিমধ্যে ব্যবহৃত হয়েছে।",
+            code="token_invalid",
+            status_code=400,
+        )
+
+    lock_key = PostgreSQLRateLimiter.advisory_lock_key(
+        "account_email_link", pending_email.strip().lower()
+    )
+    db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+
     pending = db.scalar(
         select(PendingRegistration)
         .where(PendingRegistration.verification_token_hash == token_hash)
@@ -435,15 +453,23 @@ def authenticate_with_google(
     ip_address: str | None = None,
     device_info: str | None = None,
 ) -> tuple[User, str, str]:
-    """Authenticate or register a verified Google identity, auto-merging matching users."""
+    """Authenticate or register a verified Google identity with atomic account linking."""
     now = datetime.now(timezone.utc)
     identity = verify_google_id_token(id_token)
 
+    # Serialize concurrent sign-in / verification races for the same verified email.
+    lock_key = PostgreSQLRateLimiter.advisory_lock_key(
+        "account_email_link", identity.email
+    )
+    db.execute(text("SELECT pg_advisory_xact_lock(:lock_key)"), {"lock_key": lock_key})
+
     auth_account = db.scalar(
-        select(AuthAccount).where(
+        select(AuthAccount)
+        .where(
             AuthAccount.provider == "google",
             AuthAccount.provider_user_id == identity.sub,
         )
+        .with_for_update()
     )
 
     if auth_account is not None:
@@ -460,7 +486,11 @@ def authenticate_with_google(
         if auth_account.provider_email != identity.email:
             auth_account.provider_email = identity.email
     else:
-        existing_user = _find_user_by_email(db, identity.email)
+        existing_user = db.scalar(
+            select(User)
+            .where(func.lower(User.email) == identity.email)
+            .with_for_update()
+        )
         if existing_user is not None:
             if not existing_user.is_active:
                 raise AuthDomainError(
@@ -473,25 +503,41 @@ def authenticate_with_google(
             if user.email_verified_at is None:
                 user.email_verified_at = now
         else:
-            # Clean up any stale pending registration for this Google-verified email.
-            db.execute(
-                delete(PendingRegistration).where(
-                    func.lower(PendingRegistration.email) == identity.email
+            pending = db.scalar(
+                select(PendingRegistration)
+                .where(func.lower(PendingRegistration.email) == identity.email)
+                .with_for_update()
+            )
+            if pending is not None and pending.expires_at > now:
+                # Complete unexpired pending registration, keeping original credentials.
+                user = User(
+                    full_name=pending.full_name,
+                    email=pending.email,
+                    password_hash=pending.password_hash,
+                    role="student",
+                    target_bcs_batch=pending.target_bcs_batch,
+                    is_active=True,
+                    email_verified_at=now,
+                    last_login_at=now,
                 )
-            )
-
-            user = User(
-                full_name=identity.full_name,
-                email=identity.email,
-                password_hash=None,
-                role="student",
-                target_bcs_batch=None,
-                is_active=True,
-                email_verified_at=now,
-                last_login_at=now,
-            )
-            db.add(user)
-            db.flush()
+                db.add(user)
+                db.flush()
+                db.delete(pending)
+            else:
+                if pending is not None:
+                    db.delete(pending)
+                user = User(
+                    full_name=identity.full_name,
+                    email=identity.email,
+                    password_hash=None,
+                    role="student",
+                    target_bcs_batch=None,
+                    is_active=True,
+                    email_verified_at=now,
+                    last_login_at=now,
+                )
+                db.add(user)
+                db.flush()
 
         auth_account = AuthAccount(
             user_id=user.id,

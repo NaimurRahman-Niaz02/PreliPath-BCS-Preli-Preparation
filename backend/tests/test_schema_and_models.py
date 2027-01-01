@@ -12,7 +12,12 @@ from sqlalchemy.orm import Session
 import app.models  # noqa: F401
 from app.db.database import get_engine
 from app.models.administration import AdminAuditLog, PlatformSetting
-from app.models.authentication import AuthAccount, AuthSession, PasswordResetToken
+from app.models.authentication import (
+    AuthAccount,
+    AuthRateLimitEvent,
+    AuthSession,
+    PasswordResetToken,
+)
 from app.models.examination import ExamAttempt, ExamAttemptQuestion, ExamMode
 from app.models.learning import AIInteraction, MistakeVaultItem, MistakeVaultReview
 from app.models.practice import PracticeSession, PracticeSessionQuestion
@@ -31,6 +36,7 @@ EXPECTED_TABLES: frozenset[str] = frozenset(
     {
         "users",
         "auth_accounts",
+        "auth_rate_limit_events",
         "auth_sessions",
         "password_reset_tokens",
         "subjects",
@@ -361,6 +367,62 @@ def test_database_constraints_enforced(db_session: Session) -> None:
                     incorrect_marks_snapshot=Decimal("-0.50"),
                     unanswered_marks_snapshot=Decimal("0.00"),
                     max_marks=Decimal("1.00"),
+                )
+            )
+            db_session.flush()
+
+    # 8. Invalid subscription billing cycle and payment_transactions state rejected
+    pro_plan = db_session.scalar(
+        select(SubscriptionPlan).where(SubscriptionPlan.code == "PRO")
+    )
+    assert pro_plan is not None
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.add(
+                Subscription(
+                    user_id=user1.id,
+                    plan_id=pro_plan.id,
+                    status="active",
+                    plan_code_snapshot="PRO",
+                    plan_name_snapshot="Pro",
+                    billing_cycle="weekly",
+                    amount_paid=Decimal("199.00"),
+                    currency="BDT",
+                    starts_at=now,
+                    expires_at=now + timedelta(days=30),
+                )
+            )
+            db_session.flush()
+
+    # Pending checkout transaction without subscription_id is valid; invalid status is rejected
+    pending_tx = PaymentTransaction(
+        user_id=user1.id,
+        subscription_id=None,
+        transaction_reference="TEST-SCHEMA-SIM-1",
+        plan_code="PRO",
+        billing_cycle="monthly",
+        payment_method="simulation",
+        amount=Decimal("199.00"),
+        currency="BDT",
+        status="expired",
+        checkout_expires_at=now + timedelta(minutes=30),
+    )
+    db_session.add(pending_tx)
+    db_session.flush()
+
+    with pytest.raises(IntegrityError):
+        with db_session.begin_nested():
+            db_session.add(
+                PaymentTransaction(
+                    user_id=user1.id,
+                    subscription_id=None,
+                    transaction_reference="TEST-SCHEMA-SIM-BAD",
+                    plan_code="PRO",
+                    billing_cycle="quarterly",
+                    payment_method="simulation",
+                    amount=Decimal("199.00"),
+                    currency="BDT",
+                    status="pending",
                 )
             )
             db_session.flush()

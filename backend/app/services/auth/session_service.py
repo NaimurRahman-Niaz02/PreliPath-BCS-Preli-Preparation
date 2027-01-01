@@ -14,7 +14,12 @@ from app.core.security import (
     generate_opaque_token,
     hash_opaque_token,
 )
-from app.models.authentication import AuthRefreshToken, AuthSession, PendingRegistration
+from app.models.authentication import (
+    AuthRateLimitEvent,
+    AuthRefreshToken,
+    AuthSession,
+    PendingRegistration,
+)
 from app.models.user import User
 
 
@@ -27,23 +32,57 @@ class SessionError(Exception):
         self.status_code = status_code
 
 
+def _is_trusted_proxy(raw_ip: str | None) -> bool:
+    """Return True only when raw_ip falls inside a configured trusted proxy CIDR."""
+    if not raw_ip or not settings.trusted_proxy_ips:
+        return False
+    try:
+        addr = ipaddress.ip_address(raw_ip.strip())
+    except ValueError:
+        return False
+
+    for entry in settings.trusted_proxy_ips:
+        try:
+            network = ipaddress.ip_network(entry, strict=False)
+        except ValueError:
+            continue
+        if addr in network:
+            return True
+    return False
+
+
+def resolve_client_ip(request: Request) -> tuple[str | None, str]:
+    """Resolve validated client IP safely without trusting arbitrary X-Forwarded-For."""
+    peer_host = request.client.host.strip() if request.client and request.client.host else None
+    raw_candidate = peer_host
+
+    if peer_host and _is_trusted_proxy(peer_host):
+        forwarded_for = request.headers.get("x-forwarded-for")
+        if forwarded_for:
+            hops = [hop.strip() for hop in forwarded_for.split(",") if hop.strip()]
+            for hop in reversed(hops):
+                try:
+                    ipaddress.ip_address(hop)
+                except ValueError:
+                    continue
+                if not _is_trusted_proxy(hop):
+                    raw_candidate = hop
+                    break
+
+    if raw_candidate:
+        try:
+            validated_ip = str(ipaddress.ip_address(raw_candidate))
+            return validated_ip, validated_ip
+        except ValueError:
+            return None, raw_candidate
+
+    return None, "unknown"
+
+
 def extract_client_metadata(request: Request) -> tuple[str | None, str | None, str | None]:
     """Extract user_agent, validated IPv4/IPv6 ip_address, and device_info."""
     user_agent = request.headers.get("user-agent")
-    forwarded_for = request.headers.get("x-forwarded-for")
-    raw_ip: str | None = None
-    if forwarded_for:
-        raw_ip = forwarded_for.split(",")[0].strip() or None
-    elif request.client:
-        raw_ip = request.client.host
-
-    ip_address: str | None = None
-    if raw_ip:
-        try:
-            ip_address = str(ipaddress.ip_address(raw_ip))
-        except ValueError:
-            ip_address = None
-
+    ip_address, _rate_key = resolve_client_ip(request)
     device_info = user_agent[:180] if user_agent else None
     return user_agent, ip_address, device_info
 
@@ -255,3 +294,35 @@ def cleanup_expired_pending_registrations(db: Session) -> int:
     )
     db.commit()
     return int(result.rowcount or 0)
+
+
+def cleanup_expired_rate_limit_events(
+    db: Session,
+    *,
+    retention_seconds: int | None = None,
+) -> int:
+    """Delete rate-limit events older than the active retention window."""
+    window = (
+        retention_seconds
+        if retention_seconds is not None
+        else settings.rate_limit_window_seconds
+    )
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=window)
+    result = db.execute(
+        delete(AuthRateLimitEvent).where(AuthRateLimitEvent.created_at <= cutoff)
+    )
+    db.commit()
+    return int(result.rowcount or 0)
+
+
+def run_auth_cleanup_cycle(
+    db: Session,
+    *,
+    retention_seconds: int | None = None,
+) -> tuple[int, int]:
+    """Run both expired pending-registration and rate-limit cleanups."""
+    pending_removed = cleanup_expired_pending_registrations(db)
+    rate_events_removed = cleanup_expired_rate_limit_events(
+        db, retention_seconds=retention_seconds
+    )
+    return pending_removed, rate_events_removed

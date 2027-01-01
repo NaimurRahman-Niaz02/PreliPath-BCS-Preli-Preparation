@@ -123,6 +123,10 @@ class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "status IN ('pending', 'active', 'expired', 'cancelled', 'superseded')",
             name="status",
         ),
+        CheckConstraint(
+            "billing_cycle IS NULL OR billing_cycle IN ('monthly', 'yearly')",
+            name="billing_cycle",
+        ),
         CheckConstraint("amount_paid >= 0", name="amount_paid"),
         CheckConstraint(
             "expires_at IS NULL OR expires_at > starts_at", name="dates_valid"
@@ -149,6 +153,7 @@ class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     status: Mapped[str] = mapped_column(String(20), nullable=False)
     plan_code_snapshot: Mapped[str] = mapped_column(String(20), nullable=False)
     plan_name_snapshot: Mapped[str] = mapped_column(String(60), nullable=False)
+    billing_cycle: Mapped[str | None] = mapped_column(String(20), nullable=True)
     amount_paid: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     currency: Mapped[str] = mapped_column(
         String(3), nullable=False, default="BDT", server_default="BDT"
@@ -157,6 +162,12 @@ class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         DateTime(timezone=True), nullable=False
     )
     expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    cancel_at_period_end: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    cancelled_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 
@@ -168,15 +179,19 @@ class Subscription(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
 
 class PaymentTransaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
-    """Payment record associated with a user subscription."""
+    """Checkout and simulated payment transaction record."""
 
     __tablename__ = "payment_transactions"
     __table_args__ = (
         UniqueConstraint("transaction_reference"),
         CheckConstraint("amount >= 0", name="amount"),
         CheckConstraint(
-            "status IN ('pending', 'successful', 'failed', 'cancelled', 'refunded')",
+            "status IN ('pending', 'successful', 'failed', 'cancelled', 'expired', 'refunded')",
             name="status",
+        ),
+        CheckConstraint(
+            "billing_cycle IS NULL OR billing_cycle IN ('monthly', 'yearly')",
+            name="billing_cycle",
         ),
         Index("ix_payment_transactions_user_id_created_at", "user_id", "created_at"),
     )
@@ -186,20 +201,27 @@ class PaymentTransaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
-    subscription_id: Mapped[uuid.UUID] = mapped_column(
+    subscription_id: Mapped[uuid.UUID | None] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("subscriptions.id", ondelete="RESTRICT"),
-        nullable=False,
+        nullable=True,
     )
     transaction_reference: Mapped[str] = mapped_column(String(100), nullable=False)
+    plan_code: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="PRO", server_default="PRO"
+    )
+    billing_cycle: Mapped[str | None] = mapped_column(String(20), nullable=True)
     payment_method: Mapped[str] = mapped_column(
-        String(30), nullable=False, default="simulated", server_default="simulated"
+        String(30), nullable=False, default="simulation", server_default="simulation"
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
     currency: Mapped[str] = mapped_column(
         String(3), nullable=False, default="BDT", server_default="BDT"
     )
     status: Mapped[str] = mapped_column(String(20), nullable=False)
+    checkout_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     paid_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
@@ -208,7 +230,7 @@ class PaymentTransaction(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     user: Mapped[User] = relationship(back_populates="payment_transactions")
-    subscription: Mapped[Subscription] = relationship(
+    subscription: Mapped[Subscription | None] = relationship(
         back_populates="payment_transactions"
     )
 

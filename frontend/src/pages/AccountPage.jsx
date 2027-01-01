@@ -14,7 +14,16 @@ import { AuthAlert } from '../components/authentication/AuthForm'
 import GoogleAuthButton from '../components/authentication/GoogleAuthButton'
 import PasswordField from '../components/authentication/PasswordField'
 import AppShell from '../components/layout/AppShell'
+import SubscriptionCard from '../components/subscription/SubscriptionCard'
+import TransactionHistory from '../components/subscription/TransactionHistory'
 import { useAuth } from '../hooks/useAuth'
+import {
+  cancelMySubscription,
+  createCheckout,
+  getMySubscription,
+  getMyTransactions,
+  getSubscriptionPlans,
+} from '../services/api/subscriptionService'
 import { AuthServiceError } from '../services/auth/authAdapter'
 import { authService } from '../services/auth/authService'
 
@@ -50,6 +59,19 @@ export default function AccountPage() {
   const [sessionsError, setSessionsError] = useState('')
   const [revokingId, setRevokingId] = useState(null)
 
+  const [subscriptionStatus, setSubscriptionStatus] = useState(null)
+  const [plans, setPlans] = useState([])
+  const [transactions, setTransactions] = useState([])
+  const [selectedBilling, setSelectedBilling] = useState('monthly')
+  const [isLoadingSubscription, setIsLoadingSubscription] = useState(true)
+  const [subscriptionError, setSubscriptionError] = useState('')
+  const [isLoadingTransactions, setIsLoadingTransactions] = useState(true)
+  const [transactionsError, setTransactionsError] = useState('')
+  const [isCreatingCheckout, setIsCreatingCheckout] = useState(false)
+  const [isCancellingSubscription, setIsCancellingSubscription] = useState(false)
+  const [subscriptionActionSuccess, setSubscriptionActionSuccess] = useState('')
+  const [subscriptionActionError, setSubscriptionActionError] = useState('')
+
   const hasPassword = Boolean(user?.has_password)
   const hasGoogle = authProviders.includes('google')
   const activePolicy = contextPolicy || backendPolicy
@@ -76,9 +98,38 @@ export default function AccountPage() {
     }
   }, [])
 
+  const loadSubscriptionData = useCallback(async () => {
+    setIsLoadingSubscription(true)
+    setIsLoadingTransactions(true)
+    setSubscriptionError('')
+    setTransactionsError('')
+
+    try {
+      const [statusRes, plansRes, txRes] = await Promise.all([
+        getMySubscription(),
+        getSubscriptionPlans(),
+        getMyTransactions(),
+      ])
+      setSubscriptionStatus(statusRes)
+      setPlans(Array.isArray(plansRes?.plans) ? plansRes.plans : [])
+      setTransactions(Array.isArray(txRes?.transactions) ? txRes.transactions : [])
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'সাবস্ক্রিপশনের তথ্য লোড করা যায়নি।'
+      setSubscriptionError(message)
+      setTransactionsError(message)
+    } finally {
+      setIsLoadingSubscription(false)
+      setIsLoadingTransactions(false)
+    }
+  }, [])
+
   useEffect(() => {
     loadSessions()
-  }, [loadSessions])
+    loadSubscriptionData()
+  }, [loadSessions, loadSubscriptionData])
 
   useEffect(() => {
     let active = true
@@ -223,6 +274,47 @@ export default function AccountPage() {
     navigate('/login', { replace: true })
   }
 
+  const handleStartUpgrade = async (billingCycle) => {
+    setSubscriptionActionError('')
+    setSubscriptionActionSuccess('')
+    setIsCreatingCheckout(true)
+    try {
+      const session = await createCheckout({
+        planCode: 'PRO',
+        billingCycle,
+      })
+      navigate(`/checkout/${session.id}`)
+    } catch (error) {
+      setSubscriptionActionError(
+        error instanceof Error
+          ? error.message
+          : 'সিমুলেটেড চেকআউট শুরু করা যায়নি।'
+      )
+    } finally {
+      setIsCreatingCheckout(false)
+    }
+  }
+
+  const handleCancelSubscription = async () => {
+    setSubscriptionActionError('')
+    setSubscriptionActionSuccess('')
+    setIsCancellingSubscription(true)
+    try {
+      const res = await cancelMySubscription()
+      setSubscriptionStatus(res.subscription_status)
+      setSubscriptionActionSuccess(res.message)
+      await loadSubscriptionData()
+    } catch (error) {
+      setSubscriptionActionError(
+        error instanceof Error
+          ? error.message
+          : 'সাবস্ক্রিপশন বাতিল করা যায়নি।'
+      )
+    } finally {
+      setIsCancellingSubscription(false)
+    }
+  }
+
   return (
     <AppShell>
       <div className="space-y-6">
@@ -268,6 +360,29 @@ export default function AccountPage() {
               </p>
             </div>
           </div>
+        </section>
+
+        <section id="subscription" className="scroll-mt-20 space-y-4">
+          <SubscriptionCard
+            subscriptionStatus={subscriptionStatus}
+            plans={plans}
+            selectedBilling={selectedBilling}
+            onChangeBilling={setSelectedBilling}
+            onStartUpgrade={handleStartUpgrade}
+            onConfirmCancelSubscription={handleCancelSubscription}
+            isLoading={isLoadingSubscription}
+            isCreatingCheckout={isCreatingCheckout}
+            isCancelling={isCancellingSubscription}
+            errorMessage={subscriptionError}
+            actionSuccess={subscriptionActionSuccess}
+            actionError={subscriptionActionError}
+          />
+
+          <TransactionHistory
+            transactions={transactions}
+            isLoading={isLoadingTransactions}
+            errorMessage={transactionsError}
+          />
         </section>
 
         <section className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6">

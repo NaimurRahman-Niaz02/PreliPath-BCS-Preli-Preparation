@@ -7,8 +7,11 @@ import Login from './pages/authentication/Login'
 import Register from './pages/authentication/Register'
 import ResetPassword from './pages/authentication/ResetPassword'
 import VerifyEmail from './pages/authentication/VerifyEmail'
+import CheckoutPage from './pages/CheckoutPage'
+import ComingSoonPage from './pages/ComingSoonPage'
 import DashboardPage from './pages/DashboardPage'
 import LandingPage from './pages/LandingPage'
+import PlansPage from './pages/PlansPage'
 import SetupStatusPage from './pages/SetupStatusPage'
 import ProtectedRoute from './routes/ProtectedRoute'
 import PublicOnlyRoute from './routes/PublicOnlyRoute'
@@ -18,7 +21,15 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
+        <Route path="/plans" element={<PlansPage />} />
         <Route path="/setup" element={<SetupStatusPage />} />
+        <Route path="/exams" element={<ComingSoonPage featureId="exams" />} />
+        <Route path="/practice" element={<ComingSoonPage featureId="practice" />} />
+        <Route path="/results" element={<ComingSoonPage featureId="results" />} />
+        <Route
+          path="/mistake-vault"
+          element={<ComingSoonPage featureId="mistake-vault" />}
+        />
 
         <Route
           path="/login"
@@ -69,6 +80,22 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <AccountPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <CheckoutPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout/:checkoutId"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <CheckoutPage />
             </ProtectedRoute>
           }
         />

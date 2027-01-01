@@ -1,6 +1,7 @@
 """Comprehensive backend authentication, security, AgentMail mock, and Google tests."""
 
 from collections.abc import Generator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 import importlib
@@ -14,24 +15,31 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.api.dependencies.auth import require_admin
 from app.core.config import settings
-from app.core.rate_limit import rate_limiter
+from app.core.rate_limit import PostgreSQLRateLimiter, rate_limiter
 from app.core.security import hash_opaque_token, hash_password
-from app.db.database import get_engine
+from app.db.database import get_engine, get_session_factory
 from app.db.dependencies import get_db
 from app.main import app
 from app.models.authentication import (
     AuthAccount,
+    AuthRateLimitEvent,
     AuthRefreshToken,
     AuthSession,
     PasswordResetToken,
     PendingRegistration,
 )
 from app.models.user import User
-from app.services.auth.session_service import cleanup_expired_pending_registrations
+from app.services.auth import cleanup as cleanup_cli
+from app.services.auth.session_service import (
+    cleanup_expired_pending_registrations,
+    cleanup_expired_rate_limit_events,
+    run_auth_cleanup_cycle,
+)
 from app.services.email.agentmail_client import (
     AgentMailClient,
     EmailDeliveryError,
@@ -97,7 +105,7 @@ def client(
     captured_emails: list[dict[str, str]],
 ) -> Generator[TestClient, None, None]:
     """FastAPI TestClient backed by rolled-back PostgreSQL session and mocked AgentMail."""
-    rate_limiter.reset()
+    rate_limiter.reset(db_session)
 
     def override_get_db() -> Generator[Session, None, None]:
         yield db_session
@@ -108,7 +116,7 @@ def client(
             yield test_client
     finally:
         app.dependency_overrides.clear()
-        rate_limiter.reset()
+        rate_limiter.reset(db_session)
 
 
 def _extract_token_from_email(email_entry: dict[str, str], route_name: str) -> str:
@@ -1014,4 +1022,540 @@ def test_admin_overview_and_users_endpoints_and_auth_providers(
         "google",
     }
     assert by_email["admin.test.student@gmail.com"]["auth_providers"] == ["email"]
+
+
+def test_postgresql_rate_limiter_sharing_window_and_storage_failure(
+    db_session: Session,
+) -> None:
+    """Verify multi-instance state sharing, sliding-window expiry, PII hashing, and fail-closed DB error."""
+    rate_limiter.reset(db_session)
+    limiter_a = PostgreSQLRateLimiter()
+    limiter_b = PostgreSQLRateLimiter()
+
+    raw_email = "Student.Test@Gmail.com"
+    normalized_key = raw_email.strip().lower()
+
+    assert limiter_a.check(db_session, "auth:test:identity", normalized_key, 2, 60) == (True, 0)
+    assert limiter_b.check(db_session, "auth:test:identity", normalized_key, 2, 60) == (True, 0)
+
+    # Different bucket does not collide
+    assert limiter_a.check(db_session, "auth:other:identity", normalized_key, 2, 60) == (True, 0)
+
+    # 3rd attempt in same bucket rejected with accurate retry_after and NO extra row inserted
+    allowed, retry_after = limiter_a.check(db_session, "auth:test:identity", normalized_key, 2, 60)
+    assert allowed is False
+    assert 1 <= retry_after <= 60
+
+    rows = db_session.scalars(
+        select(AuthRateLimitEvent).where(AuthRateLimitEvent.bucket == "auth:test:identity")
+    ).all()
+    assert len(rows) == 2
+    assert all(len(row.key_hash) == 64 for row in rows)
+    assert all(row.key_hash == limiter_a.hash_key(normalized_key) for row in rows)
+    assert all(raw_email not in row.key_hash and normalized_key not in row.key_hash for row in rows)
+
+    # Another rejected request still does not insert rows or extend the oldest timestamp
+    oldest_before = min(row.created_at for row in rows)
+    allowed_again, _ = limiter_b.check(db_session, "auth:test:identity", normalized_key, 2, 60)
+    assert allowed_again is False
+    rows_after = db_session.scalars(
+        select(AuthRateLimitEvent).where(AuthRateLimitEvent.bucket == "auth:test:identity")
+    ).all()
+    assert len(rows_after) == 2
+    assert min(row.created_at for row in rows_after) == oldest_before
+
+    # Expire one event outside the sliding window -> next check succeeds
+    oldest_row = min(rows_after, key=lambda item: item.created_at)
+    oldest_row.created_at = datetime.now(timezone.utc) - timedelta(seconds=65)
+    db_session.commit()
+
+    assert limiter_a.check(db_session, "auth:test:identity", normalized_key, 2, 60) == (True, 0)
+
+    # Simulated database failure raises RateLimitStorageError (never fails open)
+    class BrokenSession:
+        def execute(self, *_args: object, **_kwargs: object) -> object:
+            raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+        def rollback(self) -> None:
+            pass
+
+    from app.core.rate_limit import RateLimitStorageError
+
+    with pytest.raises(RateLimitStorageError):
+        limiter_a.check(BrokenSession(), "auth:test:identity", normalized_key, 2, 60)  # type: ignore[arg-type]
+
+
+def test_postgresql_rate_limiter_concurrency_across_sessions() -> None:
+    """Verify pg_advisory_xact_lock prevents concurrent requests from exceeding the limit."""
+    bucket = "auth:concurrency:test"
+    session_factory = get_session_factory()
+    rate_limiter.reset(bucket=bucket)
+
+    def attempt_once(_idx: int) -> bool:
+        limiter = PostgreSQLRateLimiter()
+        with session_factory() as thread_db:
+            allowed, _retry = limiter.check(thread_db, bucket, "shared-key", 3, 60)
+            return allowed
+
+    try:
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            outcomes = list(pool.map(attempt_once, range(8)))
+
+        assert outcomes.count(True) == 3
+        assert outcomes.count(False) == 5
+
+        with session_factory() as verify_db:
+            stored = verify_db.scalar(
+                select(func.count(AuthRateLimitEvent.id)).where(
+                    AuthRateLimitEvent.bucket == bucket
+                )
+            )
+            assert stored == 3
+    finally:
+        rate_limiter.reset(bucket=bucket)
+
+
+def test_auth_endpoints_rate_limiting_and_proxy_trust(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify endpoint rate-limit dimensions, normalized keys, Retry-After header, and proxy trust."""
+    monkeypatch.setattr(
+        "app.api.routes.auth.settings",
+        replace(
+            settings,
+            rate_limit_window_seconds=300,
+            rate_limit_ip_multiplier=2,
+            rate_limit_login_max=2,
+            rate_limit_register_max=2,
+            rate_limit_resend_max=2,
+            rate_limit_forgot_max=2,
+            rate_limit_google_ip_max=2,
+            rate_limit_verify_email_ip_max=2,
+            rate_limit_reset_password_ip_max=2,
+            trusted_proxy_ips=[],
+        ),
+    )
+
+    # 1. Normalized email key matches across casing & whitespace on /login
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": " RateUser@Gmail.com ", "password": "Wrong123!"},
+    ).status_code == 401
+    assert client.post(
+        "/api/v1/auth/login",
+        json={"email": "rateuser@gmail.com", "password": "Wrong123!"},
+    ).status_code == 401
+
+    # 3rd login hits identity limit (2) and returns 429 + Retry-After, even with spoofed XFF
+    r_login_429 = client.post(
+        "/api/v1/auth/login",
+        headers={"X-Forwarded-For": "203.0.113.99"},
+        json={"email": "rateuser@gmail.com", "password": "Wrong123!"},
+    )
+    assert r_login_429.status_code == 429
+    assert r_login_429.json()["status"] == "rate_limited"
+    assert r_login_429.json()["code"] == "rate_limited"
+    assert r_login_429.json()["retry_after_seconds"] >= 1
+    assert int(r_login_429.headers["Retry-After"]) >= 1
+
+    # 2. Other endpoints keep independent buckets (/forgot-password works for same email!)
+    assert (
+        client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "rateuser@gmail.com"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "rateuser@gmail.com"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "rateuser@gmail.com"},
+        ).status_code
+        == 429
+    )
+
+    # /register and /resend-verification independent limits
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Limit Reg",
+                "email": "ratereg@gmail.com",
+                "target_bcs_batch": "৫০তম বিসিএস",
+                "password": "ValidPassword123!",
+            },
+        ).status_code
+        == 202
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Limit Reg",
+                "email": "ratereg@gmail.com",
+                "target_bcs_batch": "৫০তম বিসিএস",
+                "password": "ValidPassword123!",
+            },
+        ).status_code
+        == 202
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Limit Reg",
+                "email": "ratereg@gmail.com",
+                "target_bcs_batch": "৫০তম বিসিএস",
+                "password": "ValidPassword123!",
+            },
+        ).status_code
+        == 429
+    )
+
+    # Resend returns 429 either from cooldown or rate limiter; 3rd attempt hits rate limit 429
+    client.post("/api/v1/auth/resend-verification", json={"email": "otherresend@gmail.com"})
+    client.post("/api/v1/auth/resend-verification", json={"email": "otherresend@gmail.com"})
+    assert (
+        client.post(
+            "/api/v1/auth/resend-verification",
+            json={"email": "otherresend@gmail.com"},
+        ).status_code
+        == 429
+    )
+
+    # 3. IP-only limits & hashed token limits on /google, /verify-email, /reset-password
+    assert client.post("/api/v1/auth/google", json={"id_token": "bad.google.token.1"}).status_code in (401, 503)
+    assert client.post("/api/v1/auth/google", json={"id_token": "bad.google.token.2"}).status_code in (401, 503)
+    # Spoofed X-Forwarded-For ignored when untrusted -> IP limit still blocks 3rd call
+    assert (
+        client.post(
+            "/api/v1/auth/google",
+            headers={"X-Forwarded-For": "198.51.100.10"},
+            json={"id_token": "bad.google.token.3"},
+        ).status_code
+        == 429
+    )
+
+    assert client.post("/api/v1/auth/verify-email", json={"token": "verify.token.value.a"}).status_code == 400
+    assert client.post("/api/v1/auth/verify-email", json={"token": "verify.token.value.b"}).status_code == 400
+    assert client.post("/api/v1/auth/verify-email", json={"token": "verify.token.value.c"}).status_code == 429
+
+    assert (
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "reset.token.value.1", "new_password": "Password123!"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "reset.token.value.2", "new_password": "Password123!"},
+        ).status_code
+        == 400
+    )
+    assert (
+        client.post(
+            "/api/v1/auth/reset-password",
+            json={"token": "reset.token.value.3", "new_password": "Password123!"},
+        ).status_code
+        == 429
+    )
+
+    # 4. Proxy-trust check: resolve_client_ip ignores XFF unless peer IP is trusted
+    from starlette.requests import Request
+    from app.services.auth.session_service import resolve_client_ip
+
+    scope = {
+        "type": "http",
+        "client": ("10.0.0.5", 12345),
+        "headers": [(b"x-forwarded-for", b"203.0.113.44")],
+    }
+    monkeypatch.setattr(
+        "app.services.auth.session_service.settings",
+        replace(settings, trusted_proxy_ips=[]),
+    )
+    assert resolve_client_ip(Request(scope))[1] == "10.0.0.5"
+
+    monkeypatch.setattr(
+        "app.services.auth.session_service.settings",
+        replace(settings, trusted_proxy_ips=["10.0.0.0/24"]),
+    )
+    assert resolve_client_ip(Request(scope))[1] == "203.0.113.44"
+
+    # 5. Rate-limiter DB error returns HTTP 503 instead of failing open
+    from app.core.rate_limit import RateLimitStorageError
+
+    monkeypatch.setattr(
+        rate_limiter,
+        "check_many",
+        lambda *_a, **_kw: (_ for _ in ()).throw(RateLimitStorageError()),
+    )
+    r_503 = client.post(
+        "/api/v1/auth/login",
+        json={"email": "another@gmail.com", "password": "Password123!"},
+    )
+    assert r_503.status_code == 503
+    assert r_503.json()["code"] == "rate_limiter_unavailable"
+
+
+def test_account_linking_scenarios_and_edge_cases(
+    client: TestClient,
+    db_session: Session,
+    captured_emails: list[dict[str, str]],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Scenarios A, B, C (active & expired pending), D, and non-merging rules."""
+    monkeypatch.setattr(
+        "app.services.auth.google_service.settings",
+        replace(settings, google_client_id="test-google-client-id"),
+    )
+
+    def mock_google(sub: str, email: str, name: str) -> None:
+        monkeypatch.setattr(
+            "app.services.auth.google_service.google_id_token.verify_oauth2_token",
+            lambda *_a, **_kw: {
+                "iss": "https://accounts.google.com",
+                "sub": sub,
+                "email": email,
+                "email_verified": True,
+                "name": name,
+            },
+        )
+
+    # Scenario A: Register + verify first -> Google sign-in merges without overwriting profile
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Naimur Original",
+                "email": "naim.dot@gmail.com",
+                "target_bcs_batch": "৪৭তম বিসিএস",
+                "password": "OriginalPass123!",
+            },
+        ).status_code
+        == 202
+    )
+    tok_a = _extract_token_from_email(captured_emails[-1], "verify-email")
+    r_verify_a = client.post("/api/v1/auth/verify-email", json={"token": tok_a})
+    assert r_verify_a.status_code == 200
+    user_a_id = r_verify_a.json()["user"]["id"]
+
+    mock_google("sub-scenario-a", "naim.dot@gmail.com", "Different Google Name")
+    r_google_a = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.a"})
+    assert r_google_a.status_code == 200
+    user_a_payload = r_google_a.json()["user"]
+    assert user_a_payload["id"] == user_a_id
+    assert user_a_payload["full_name"] == "Naimur Original"
+    assert user_a_payload["target_bcs_batch"] == "৪৭তম বিসিএস"
+    assert set(user_a_payload["auth_providers"]) == {"email", "google"}
+
+    # Original password login still works
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "naim.dot@gmail.com", "password": "OriginalPass123!"},
+        ).status_code
+        == 200
+    )
+
+    # Approximate emails (without dot, with +alias) or matching display name MUST NOT merge
+    mock_google("sub-no-dot", "naimdot@gmail.com", "Naimur Original")
+    r_nodot = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.nodot"})
+    assert r_nodot.status_code == 200
+    assert r_nodot.json()["user"]["id"] != user_a_id
+
+    mock_google("sub-plus-alias", "naim.dot+bcs@gmail.com", "Naimur Original")
+    r_plus = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.plus"})
+    assert r_plus.status_code == 200
+    assert r_plus.json()["user"]["id"] not in {user_a_id, r_nodot.json()["user"]["id"]}
+
+    # Scenario C (unexpired pending): Pending email/pass -> Google sign-in keeps pending password & batch
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            json={
+                "full_name": "Pending Candidate",
+                "email": "pending.merge@gmail.com",
+                "target_bcs_batch": "৪৮তম বিসিএস",
+                "password": "PendingPassword123!",
+            },
+        ).status_code
+        == 202
+    )
+    mock_google("sub-scenario-c", "pending.merge@gmail.com", "Google Alias Name")
+    r_google_c = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.c"})
+    assert r_google_c.status_code == 200
+    c_user = r_google_c.json()["user"]
+    assert c_user["full_name"] == "Pending Candidate"
+    assert c_user["target_bcs_batch"] == "৪৮তম বিসিএস"
+    assert c_user["has_password"] is True
+    assert set(c_user["auth_providers"]) == {"email", "google"}
+    assert (
+        db_session.scalar(
+            select(PendingRegistration).where(
+                PendingRegistration.email == "pending.merge@gmail.com"
+            )
+        )
+        is None
+    )
+    # Original pending password now works immediately!
+    r_c_pw = client.post(
+        "/api/v1/auth/login",
+        json={"email": "pending.merge@gmail.com", "password": "PendingPassword123!"},
+    )
+    assert r_c_pw.status_code == 200
+    assert r_c_pw.json()["user"]["id"] == c_user["id"]
+
+    # Scenario C (expired pending): Expired pending -> Google creates clean Google-only user
+    now = datetime.now(timezone.utc)
+    expired_pending = PendingRegistration(
+        full_name="Expired Name",
+        email="expired.pending@gmail.com",
+        password_hash=hash_password("ExpiredPass123!"),
+        target_bcs_batch="৪৬তম বিসিএস",
+        verification_token_hash=hash_opaque_token("expired-pending-tok"),
+        expires_at=now - timedelta(minutes=5),
+        created_at=now - timedelta(hours=25),
+        updated_at=now - timedelta(hours=25),
+        email_delivery_status="sent",
+        email_delivery_attempts=1,
+    )
+    db_session.add(expired_pending)
+    db_session.commit()
+
+    mock_google("sub-expired-c", "expired.pending@gmail.com", "Fresh Google User")
+    r_exp_c = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.exp"})
+    assert r_exp_c.status_code == 200
+    assert r_exp_c.json()["user"]["full_name"] == "Fresh Google User"
+    assert r_exp_c.json()["user"]["target_bcs_batch"] is None
+    assert r_exp_c.json()["user"]["has_password"] is False
+    assert r_exp_c.json()["user"]["auth_providers"] == ["google"]
+    assert (
+        client.post(
+            "/api/v1/auth/login",
+            json={"email": "expired.pending@gmail.com", "password": "ExpiredPass123!"},
+        ).status_code
+        == 401
+    )
+
+    # Scenario B + Reset Option 2: Google-first user sets password via Forgot Password, keeps Google link
+    mock_google("sub-google-first-reset", "google.reset@gmail.com", "Google Resetter")
+    r_gf = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.gf"})
+    assert r_gf.status_code == 200
+    gf_id = r_gf.json()["user"]["id"]
+    assert r_gf.json()["user"]["has_password"] is False
+
+    before_emails = len(captured_emails)
+    assert (
+        client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": "google.reset@gmail.com"},
+        ).status_code
+        == 200
+    )
+    assert len(captured_emails) == before_emails + 1
+    reset_tok = _extract_token_from_email(captured_emails[-1], "reset-password")
+    r_gf_reset = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": reset_tok, "new_password": "ResetGooglePass123!"},
+    )
+    assert r_gf_reset.status_code == 200
+    assert r_gf_reset.json()["user"]["id"] == gf_id
+    assert r_gf_reset.json()["user"]["has_password"] is True
+    assert set(r_gf_reset.json()["user"]["auth_providers"]) == {"email", "google"}
+
+    # Scenario D: Existing Google provider logs in same user even when Google display name changes
+    mock_google("sub-google-first-reset", "google.reset@gmail.com", "Changed Display Name")
+    r_d = client.post("/api/v1/auth/google", json={"id_token": "valid.google.jwt.d"})
+    assert r_d.status_code == 200
+    assert r_d.json()["user"]["id"] == gf_id
+
+
+def test_cleanup_expired_pending_and_rate_limit_events_and_cli(
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Verify cleanup removes only expired pending rows & old rate events safely and via CLI."""
+    now = datetime.now(timezone.utc)
+    expired_p = PendingRegistration(
+        full_name="Expired Pending",
+        email="cleanup.expired@gmail.com",
+        password_hash=hash_password("Pass1234!"),
+        target_bcs_batch="৫০তম বিসিএস",
+        verification_token_hash=hash_opaque_token("cleanup-exp-tok"),
+        expires_at=now - timedelta(minutes=1),
+        created_at=now - timedelta(hours=25),
+        updated_at=now - timedelta(hours=25),
+        email_delivery_status="sent",
+        email_delivery_attempts=1,
+    )
+    active_p = PendingRegistration(
+        full_name="Active Pending",
+        email="cleanup.active@gmail.com",
+        password_hash=hash_password("Pass1234!"),
+        target_bcs_batch="৫০তম বিসিএস",
+        verification_token_hash=hash_opaque_token("cleanup-act-tok"),
+        expires_at=now + timedelta(hours=10),
+        created_at=now,
+        updated_at=now,
+        email_delivery_status="sent",
+        email_delivery_attempts=1,
+    )
+    old_rl = AuthRateLimitEvent(
+        bucket="auth:cleanup:test",
+        key_hash=PostgreSQLRateLimiter.hash_key("old-key"),
+        created_at=now - timedelta(seconds=settings.rate_limit_window_seconds + 30),
+    )
+    fresh_rl = AuthRateLimitEvent(
+        bucket="auth:cleanup:test",
+        key_hash=PostgreSQLRateLimiter.hash_key("fresh-key"),
+        created_at=now - timedelta(seconds=10),
+    )
+    db_session.add_all([expired_p, active_p, old_rl, fresh_rl])
+    db_session.commit()
+
+    p_count, rl_count = run_auth_cleanup_cycle(db_session)
+    assert p_count >= 1
+    assert rl_count >= 1
+
+    # Active rows remain intact
+    assert (
+        db_session.scalar(
+            select(PendingRegistration).where(
+                PendingRegistration.email == "cleanup.active@gmail.com"
+            )
+        )
+        is not None
+    )
+    assert (
+        db_session.scalar(
+            select(AuthRateLimitEvent).where(
+                AuthRateLimitEvent.bucket == "auth:cleanup:test",
+                AuthRateLimitEvent.key_hash == PostgreSQLRateLimiter.hash_key("fresh-key"),
+            )
+        )
+        is not None
+    )
+
+    # Repeated cleanup is safe & idempotent
+    assert run_auth_cleanup_cycle(db_session) == (0, 0)
+
+    # CLI command reports individual counts
+    monkeypatch.setattr(cleanup_cli, "run_cleanup_cli", lambda: (3, 7))
+    assert cleanup_cli.main() == 0
+    stdout = capsys.readouterr().out
+    assert "3 expired pending registration(s)" in stdout
+    assert "7 expired rate-limit event(s)" in stdout
+
 

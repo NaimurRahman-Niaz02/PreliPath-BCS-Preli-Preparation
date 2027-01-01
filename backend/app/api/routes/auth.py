@@ -14,7 +14,8 @@ from app.api.dependencies.auth import (
     verify_csrf_for_cookie_request,
 )
 from app.core.config import settings
-from app.core.rate_limit import rate_limiter
+from app.core.rate_limit import RateLimitStorageError, rate_limiter
+from app.core.security import hash_opaque_token
 from app.db.dependencies import get_db
 from app.models.authentication import AuthSession
 from app.models.user import User
@@ -54,6 +55,7 @@ from app.services.auth.session_service import (
     SessionError,
     clear_auth_cookies,
     extract_client_metadata,
+    resolve_client_ip,
     revoke_all_user_sessions,
     revoke_session,
     rotate_refresh_token,
@@ -78,13 +80,32 @@ def _domain_error_response(error: AuthDomainError) -> JSONResponse:
     return JSONResponse(status_code=error.status_code, content=content)
 
 
-def _enforce_rate_limit(bucket: str, key: str, limit: int) -> JSONResponse | None:
-    allowed, retry_after = rate_limiter.check(
-        bucket, key, limit, settings.rate_limit_window_seconds
-    )
+def _enforce_rate_limits(
+    db: Session,
+    checks: list[tuple[str, str, int]],
+) -> JSONResponse | None:
+    try:
+        allowed, retry_after = rate_limiter.check_many(
+            db,
+            [
+                (bucket, key, limit, settings.rate_limit_window_seconds)
+                for bucket, key, limit in checks
+            ],
+        )
+    except RateLimitStorageError as exc:
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={
+                "status": "service_unavailable",
+                "code": exc.code,
+                "message": exc.message,
+            },
+        )
+
     if not allowed:
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after)},
             content={
                 "status": "rate_limited",
                 "code": "rate_limited",
@@ -140,11 +161,18 @@ def register(
     db: Session = Depends(get_db),
 ) -> Response:
     """Create a pending registration record without inserting into users."""
-    _ua, ip_addr, _dev = extract_client_metadata(request)
-    rate_error = _enforce_rate_limit(
-        "register",
-        f"{ip_addr or 'unknown'}:{payload.email}",
-        settings.rate_limit_register_max,
+    _ip_addr, rate_ip = resolve_client_ip(request)
+    normalized_email = payload.email.strip().lower()
+    rate_error = _enforce_rate_limits(
+        db,
+        [
+            ("auth:register:identity", normalized_email, settings.rate_limit_register_max),
+            (
+                "auth:register:ip",
+                rate_ip,
+                settings.rate_limit_register_max * settings.rate_limit_ip_multiplier,
+            ),
+        ],
     )
     if rate_error is not None:
         return rate_error
@@ -171,11 +199,22 @@ def resend_verification(
     db: Session = Depends(get_db),
 ) -> Response:
     """Generate a fresh verification token and resend email respecting cooldown."""
-    _ua, ip_addr, _dev = extract_client_metadata(request)
-    rate_error = _enforce_rate_limit(
-        "resend_verification",
-        f"{ip_addr or 'unknown'}:{payload.email}",
-        settings.rate_limit_resend_max,
+    _ip_addr, rate_ip = resolve_client_ip(request)
+    normalized_email = payload.email.strip().lower()
+    rate_error = _enforce_rate_limits(
+        db,
+        [
+            (
+                "auth:resend_verification:identity",
+                normalized_email,
+                settings.rate_limit_resend_max,
+            ),
+            (
+                "auth:resend_verification:ip",
+                rate_ip,
+                settings.rate_limit_resend_max * settings.rate_limit_ip_multiplier,
+            ),
+        ],
     )
     if rate_error is not None:
         return rate_error
@@ -202,6 +241,22 @@ def verify_email(
 ) -> Response:
     """Convert verified pending registration into a real user and active session."""
     user_agent, ip_address, device_info = extract_client_metadata(request)
+    _inet_ip, rate_ip = resolve_client_ip(request)
+    checks: list[tuple[str, str, int]] = [
+        ("auth:verify_email:ip", rate_ip, settings.rate_limit_verify_email_ip_max)
+    ]
+    cleaned_token = payload.token.strip()
+    if cleaned_token:
+        checks.append(
+            (
+                "auth:verify_email:token",
+                hash_opaque_token(cleaned_token),
+                settings.rate_limit_verify_email_ip_max,
+            )
+        )
+    rate_error = _enforce_rate_limits(db, checks)
+    if rate_error is not None:
+        return rate_error
     try:
         user, access_token, raw_refresh = verify_email_and_create_session(
             db,
@@ -230,10 +285,18 @@ def login(
 ) -> Response:
     """Log in verified user or return verification_required for pending registration."""
     user_agent, ip_address, device_info = extract_client_metadata(request)
-    rate_error = _enforce_rate_limit(
-        "login",
-        f"{ip_address or 'unknown'}:{payload.email}",
-        settings.rate_limit_login_max,
+    _inet_ip, rate_ip = resolve_client_ip(request)
+    normalized_email = payload.email.strip().lower()
+    rate_error = _enforce_rate_limits(
+        db,
+        [
+            ("auth:login:identity", normalized_email, settings.rate_limit_login_max),
+            (
+                "auth:login:ip",
+                rate_ip,
+                settings.rate_limit_login_max * settings.rate_limit_ip_multiplier,
+            ),
+        ],
     )
     if rate_error is not None:
         return rate_error
@@ -275,6 +338,13 @@ def google_auth(
 ) -> Response:
     """Verify Google ID token and issue a PreliPath session."""
     user_agent, ip_address, device_info = extract_client_metadata(request)
+    _inet_ip, rate_ip = resolve_client_ip(request)
+    rate_error = _enforce_rate_limits(
+        db,
+        [("auth:google:ip", rate_ip, settings.rate_limit_google_ip_max)],
+    )
+    if rate_error is not None:
+        return rate_error
     try:
         user, access_token, raw_refresh = authenticate_with_google(
             db,
@@ -427,11 +497,22 @@ def forgot_password(
     db: Session = Depends(get_db),
 ) -> Response:
     """Always return a generic response regardless of account existence."""
-    _ua, ip_addr, _dev = extract_client_metadata(request)
-    rate_error = _enforce_rate_limit(
-        "forgot_password",
-        f"{ip_addr or 'unknown'}:{payload.email}",
-        settings.rate_limit_forgot_max,
+    _inet_ip, rate_ip = resolve_client_ip(request)
+    normalized_email = payload.email.strip().lower()
+    rate_error = _enforce_rate_limits(
+        db,
+        [
+            (
+                "auth:forgot_password:identity",
+                normalized_email,
+                settings.rate_limit_forgot_max,
+            ),
+            (
+                "auth:forgot_password:ip",
+                rate_ip,
+                settings.rate_limit_forgot_max * settings.rate_limit_ip_multiplier,
+            ),
+        ],
     )
     if rate_error is not None:
         return rate_error
@@ -458,6 +539,26 @@ def reset_password(
 ) -> Response:
     """Update password, revoke prior sessions, and issue a fresh authenticated session."""
     user_agent, ip_address, device_info = extract_client_metadata(request)
+    _inet_ip, rate_ip = resolve_client_ip(request)
+    checks: list[tuple[str, str, int]] = [
+        (
+            "auth:reset_password:ip",
+            rate_ip,
+            settings.rate_limit_reset_password_ip_max,
+        )
+    ]
+    cleaned_token = payload.token.strip()
+    if cleaned_token:
+        checks.append(
+            (
+                "auth:reset_password:token",
+                hash_opaque_token(cleaned_token),
+                settings.rate_limit_reset_password_ip_max,
+            )
+        )
+    rate_error = _enforce_rate_limits(db, checks)
+    if rate_error is not None:
+        return rate_error
     try:
         user, access_token, raw_refresh = reset_password_and_login(
             db,

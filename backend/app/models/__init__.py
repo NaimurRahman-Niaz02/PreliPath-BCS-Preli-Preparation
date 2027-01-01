@@ -3,6 +3,7 @@
 from app.models.administration import AdminAuditLog, PlatformSetting
 from app.models.authentication import (
     AuthAccount,
+    AuthRateLimitEvent,
     AuthRefreshToken,
     AuthSession,
     PasswordResetToken,
@@ -25,6 +26,7 @@ __all__ = [
     "AIInteraction",
     "AdminAuditLog",
     "AuthAccount",
+    "AuthRateLimitEvent",
     "AuthRefreshToken",
     "AuthSession",
     "ExamAttempt",

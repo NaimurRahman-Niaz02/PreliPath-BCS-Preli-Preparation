@@ -193,3 +193,21 @@ class PasswordResetToken(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
     )
 
     user: Mapped[User] = relationship(back_populates="password_reset_tokens")
+
+
+class AuthRateLimitEvent(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
+    """Persistent sliding-window rate-limit event stored without raw PII or tokens."""
+
+    __tablename__ = "auth_rate_limit_events"
+    __table_args__ = (
+        Index(
+            "ix_auth_rate_limit_events_bucket_key_hash_created_at",
+            "bucket",
+            "key_hash",
+            "created_at",
+        ),
+        Index("ix_auth_rate_limit_events_created_at", "created_at"),
+    )
+
+    bucket: Mapped[str] = mapped_column(String(80), nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), nullable=False)

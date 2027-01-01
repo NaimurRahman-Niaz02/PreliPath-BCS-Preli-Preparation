@@ -23,7 +23,10 @@ export default function Login() {
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
-  const destinationPath = location.state?.from?.pathname || '/dashboard'
+  const fromLocation = location.state?.from
+  const destinationPath = fromLocation?.pathname
+    ? `${fromLocation.pathname}${fromLocation.search || ''}`
+    : '/dashboard'
 
   const validateForm = () => {
     const errors = {}
