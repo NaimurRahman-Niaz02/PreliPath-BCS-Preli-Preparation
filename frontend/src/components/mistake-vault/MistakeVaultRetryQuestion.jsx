@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowLeft, CheckCircle2, Loader2, SkipForward } from 'lucide-react'
+import { AlertCircle, Archive, ArrowLeft, CheckCircle2, Loader2, RotateCcw, SkipForward } from 'lucide-react'
 import { getBengaliOptionLabel, toBanglaDigits } from '../../utils/examFormat'
 import MistakeVaultProgress from './MistakeVaultProgress'
 
@@ -6,17 +6,22 @@ export default function MistakeVaultRetryQuestion({
   item,
   selectedOption = null,
   isSubmitting = false,
+  isRestoring = false,
   hasSubmittedCurrent = false,
   submitError = '',
+  hasPendingNotice = false,
   onSelectOption,
   onSubmitAnswer,
   onSkipQuestion,
+  onRestoreItem = null,
   onGoBack,
 }) {
   const question = item.question || {}
   const subjectLabel = question.subject_name_bn || question.subject_name
   const topicLabel = question.topic_name_bn || question.topic_name
   const isInactive = !item.question_is_active
+  const isArchived = item.status === 'archived'
+  const isBlocked = isInactive || isArchived
 
   return (
     <section className="rounded-2xl border border-app-border bg-app-surface p-4 sm:p-6">
@@ -56,6 +61,35 @@ export default function MistakeVaultRetryQuestion({
         {question.question_text}
       </h1>
 
+      {isArchived ? (
+        <div
+          role="alert"
+          className="mt-4 flex flex-col gap-3 rounded-xl border border-brand-maroon/30 bg-brand-cream/60 p-3.5 text-sm text-brand-maroon sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2 font-medium">
+            <Archive className="mt-0.5 h-4.5 w-4.5 shrink-0" aria-hidden="true" />
+            <span>
+              এই প্রশ্নটি আর্কাইভ করা আছে। পুনরায় অনুশীলন শুরু করতে প্রথমে প্রশ্নটি পুনরায় সক্রিয় করুন।
+            </span>
+          </div>
+          {onRestoreItem ? (
+            <button
+              type="button"
+              disabled={isRestoring}
+              onClick={onRestoreItem}
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-forest px-4 py-2 text-xs font-semibold text-white hover:bg-brand-forest/90 disabled:opacity-60 sm:text-sm"
+            >
+              {isRestoring ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <RotateCcw className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>পুনরায় সক্রিয় করুন</span>
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {isInactive ? (
         <div
           role="alert"
@@ -68,6 +102,12 @@ export default function MistakeVaultRetryQuestion({
         </div>
       ) : null}
 
+      {hasPendingNotice && !hasSubmittedCurrent && !isBlocked ? (
+        <p className="mt-3 rounded-lg border border-brand-sage/35 bg-brand-cream/40 px-3 py-2 text-xs font-medium text-brand-forest">
+          পূর্বের একটি অমীমাংসিত প্রচেষ্টা পাওয়া গেছে। একই উত্তর পুনরায় পাঠালে দ্বৈত হিসাব হবে না।
+        </p>
+      ) : null}
+
       <div
         className="mt-4 space-y-2.5"
         role="radiogroup"
@@ -75,7 +115,7 @@ export default function MistakeVaultRetryQuestion({
       >
         {(question.options || []).map((option) => {
           const isSelected = selectedOption === option.key
-          const disabled = isInactive || isSubmitting || hasSubmittedCurrent
+          const disabled = isBlocked || isSubmitting || hasSubmittedCurrent
 
           return (
             <button
@@ -128,7 +168,7 @@ export default function MistakeVaultRetryQuestion({
         <div className="mt-5 flex flex-col gap-2.5 border-t border-app-border/75 pt-4 sm:flex-row sm:flex-wrap sm:items-center">
           <button
             type="button"
-            disabled={isInactive || isSubmitting || !selectedOption}
+            disabled={isBlocked || isSubmitting || !selectedOption}
             onClick={onSubmitAnswer}
             className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-brand-forest px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/90 disabled:cursor-not-allowed disabled:bg-app-border disabled:text-app-muted"
           >
@@ -142,7 +182,7 @@ export default function MistakeVaultRetryQuestion({
 
           <button
             type="button"
-            disabled={isInactive || isSubmitting}
+            disabled={isBlocked || isSubmitting}
             onClick={onSkipQuestion}
             className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-app-border bg-app-bg px-4 py-2.5 text-sm font-semibold text-app-text transition hover:border-brand-maroon hover:text-brand-maroon disabled:cursor-not-allowed disabled:opacity-55"
           >

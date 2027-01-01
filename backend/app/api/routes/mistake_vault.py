@@ -112,16 +112,30 @@ def read_mistake_vault_items(
 @router.get(
     "/items/{item_id}",
     response_model=MistakeVaultItemDetailResponse,
-    summary="Read one owned Mistake Vault item and recent review history",
+    summary="Read one owned Mistake Vault item, initial paginated reviews, and optional queue neighbors",
 )
 def read_mistake_vault_item(
     item_id: uuid.UUID,
+    include_queue: bool = Query(default=False),
+    q: str = Query(default="", max_length=120),
+    subject_id: uuid.UUID | None = Query(default=None),
+    topic_id: uuid.UUID | None = Query(default=None),
+    sort: str = Query(default="recently_attempted"),
     current_user: User = Depends(require_active_user),
     db: Session = Depends(get_db),
 ) -> MistakeVaultItemDetailResponse | JSONResponse:
     """Return single-item retry view without leaking the correct answer."""
     try:
-        payload = get_mistake_vault_item_detail(db, current_user, item_id)
+        payload = get_mistake_vault_item_detail(
+            db,
+            current_user,
+            item_id,
+            include_queue=include_queue,
+            q=q,
+            subject_id=subject_id,
+            topic_id=topic_id,
+            sort_by=sort,
+        )
     except MistakeVaultDomainError as exc:
         return _domain_error_response(exc)
     return MistakeVaultItemDetailResponse(**payload)

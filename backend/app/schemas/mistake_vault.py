@@ -116,11 +116,22 @@ class MistakeVaultReviewPublic(BaseModel):
     reviewed_at: datetime
 
 
+class MistakeVaultQueueContextPublic(BaseModel):
+    """Server-computed queue position and neighbor links across paginated active items."""
+
+    position: int | None = None
+    total_active: int = 0
+    prev_item_id: uuid.UUID | None = None
+    next_item_id: uuid.UUID | None = None
+
+
 class MistakeVaultItemDetailResponse(BaseModel):
-    """Detailed retry view for one owned Mistake Vault item and recent history."""
+    """Detailed retry view for one owned Mistake Vault item, paginated history, and queue neighbors."""
 
     item: MistakeVaultItemPublic
     reviews: list[MistakeVaultReviewPublic] = Field(default_factory=list)
+    reviews_pagination: MistakeVaultPaginationPublic | None = None
+    queue: MistakeVaultQueueContextPublic | None = None
 
 
 class MistakeVaultReviewsResponse(BaseModel):

@@ -146,6 +146,12 @@ export default function MistakeVaultPage() {
   const EmptyIcon = emptyMeta.Icon
   const hasFilters = Boolean(activeQuery || selectedSubjectId || selectedTopicId)
 
+  const queueParams = new URLSearchParams({ mode: 'queue' })
+  if (activeQuery) queueParams.set('q', activeQuery)
+  if (selectedSubjectId) queueParams.set('subject_id', selectedSubjectId)
+  if (selectedTopicId) queueParams.set('topic_id', selectedTopicId)
+  if (selectedSort) queueParams.set('sort', selectedSort)
+
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -159,7 +165,7 @@ export default function MistakeVaultPage() {
 
           {firstActiveId && (overview?.active_count || 0) > 0 ? (
             <Link
-              to={`/mistake-vault/${firstActiveId}?mode=queue`}
+              to={`/mistake-vault/${firstActiveId}?${queueParams.toString()}`}
               className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-maroon px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-maroon/90"
             >
               <Play className="h-4 w-4" aria-hidden="true" />

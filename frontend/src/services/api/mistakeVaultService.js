@@ -28,8 +28,28 @@ export function getMistakeVaultItems({
   return apiClient.get(`/mistake-vault/items?${params.toString()}`)
 }
 
-export function getMistakeVaultItemDetail(itemId) {
-  return apiClient.get(`/mistake-vault/items/${encodeURIComponent(itemId)}`)
+export function getMistakeVaultItemDetail(
+  itemId,
+  {
+    includeQueue = false,
+    q = '',
+    subjectId = '',
+    topicId = '',
+    sort = 'recently_attempted',
+  } = {}
+) {
+  const params = new URLSearchParams()
+  if (includeQueue) {
+    params.set('include_queue', 'true')
+    if (q && q.trim()) params.set('q', q.trim())
+    if (subjectId) params.set('subject_id', subjectId)
+    if (topicId) params.set('topic_id', topicId)
+    if (sort) params.set('sort', sort)
+  }
+  const qs = params.toString()
+  return apiClient.get(
+    `/mistake-vault/items/${encodeURIComponent(itemId)}${qs ? `?${qs}` : ''}`
+  )
 }
 
 export function submitMistakeVaultReview(

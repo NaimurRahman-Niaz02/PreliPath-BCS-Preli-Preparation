@@ -73,9 +73,9 @@ test('mistakeVaultService hits Mistake Vault endpoints with idempotency and wrap
     await getMistakeVaultOverview()
     await getMistakeVaultSubjects()
     await getMistakeVaultItems({ status: 'active', q: 'চর্যাপদ', subjectId: 'sub-1', page: 1 })
-    await getMistakeVaultItemDetail('mv-1')
+    await getMistakeVaultItemDetail('mv-1', { includeQueue: true, q: 'বাংলা', sort: 'most_wrong' })
     await submitMistakeVaultReview('mv-1', { selectedAnswer: 'A', idempotencyKey: 'key-123' })
-    await getMistakeVaultReviews('mv-1')
+    await getMistakeVaultReviews('mv-1', { page: 2, pageSize: 10 })
     await updateMistakeVaultStatus('mv-1', 'archived')
 
     await assert.rejects(
@@ -86,14 +86,50 @@ test('mistakeVaultService hits Mistake Vault endpoints with idempotency and wrap
     assert.ok(calls[0].url.endsWith('/mistake-vault/overview'))
     assert.ok(calls[1].url.endsWith('/mistake-vault/subjects'))
     assert.ok(calls[2].url.includes('/mistake-vault/items?status=active'))
-    assert.ok(calls[3].url.endsWith('/mistake-vault/items/mv-1'))
+    assert.ok(calls[3].url.includes('/mistake-vault/items/mv-1?include_queue=true'))
     assert.equal(calls[4].method, 'POST')
     assert.equal(calls[4].headers['X-Idempotency-Key'], 'key-123')
-    assert.ok(calls[5].url.endsWith('/mistake-vault/items/mv-1/reviews?page=1&page_size=20'))
+    assert.ok(calls[5].url.endsWith('/mistake-vault/items/mv-1/reviews?page=2&page_size=10'))
     assert.equal(calls[6].method, 'PATCH')
   } finally {
     globalThis.fetch = originalFetch
   }
+})
+
+import {
+  clearPendingRetryAttempt,
+  getOrCreatePendingRetryKey,
+  getPendingRetryAttempt,
+} from '../src/utils/mistakeVaultStorage.js'
+
+test('mistakeVaultStorage reuses pending key across refresh and clears on confirmation', () => {
+  const store = new Map()
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  }
+
+  const key1 = getOrCreatePendingRetryKey('user-1', 'mv-1', 'B', mockStorage)
+  assert.ok(key1)
+  // Simulates refresh/remount before server response received
+  const restored = getPendingRetryAttempt('user-1', 'mv-1', mockStorage)
+  assert.equal(restored.key, key1)
+  assert.equal(restored.selectedAnswer, 'B')
+
+  // Retrying same answer reuses identical key
+  const keyReplay = getOrCreatePendingRetryKey('user-1', 'mv-1', 'B', mockStorage)
+  assert.equal(keyReplay, key1)
+
+  // Scoped per user & item
+  const otherItemKey = getOrCreatePendingRetryKey('user-1', 'mv-2', 'B', mockStorage)
+  assert.notEqual(otherItemKey, key1)
+
+  // Cleared after server confirmation -> next deliberate retry gets fresh key
+  clearPendingRetryAttempt('user-1', 'mv-1', mockStorage)
+  assert.equal(getPendingRetryAttempt('user-1', 'mv-1', mockStorage), null)
+  const keyAfterClear = getOrCreatePendingRetryKey('user-1', 'mv-1', 'B', mockStorage)
+  assert.notEqual(keyAfterClear, key1)
 })
 
 test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, and history cleanly', async () => {
@@ -266,6 +302,9 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
     const historyHtml = renderToStaticMarkup(
       React.createElement(MistakeVaultReviewHistory, {
         defaultExpanded: true,
+        totalCount: 25,
+        hasMore: true,
+        onLoadMore: () => {},
         reviews: [
           {
             id: 'rev-1',
@@ -282,8 +321,45 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
         ],
       })
     )
+    assert.ok(historyHtml.includes('২৫টি'))
     assert.ok(historyHtml.includes('সঠিক'))
     assert.ok(historyHtml.includes('বাদ দেওয়া'))
+    assert.ok(historyHtml.includes('আরও ইতিহাস দেখুন'))
+
+    const historyErrorHtml = renderToStaticMarkup(
+      React.createElement(MistakeVaultReviewHistory, {
+        defaultExpanded: true,
+        totalCount: 25,
+        hasMore: true,
+        loadError: 'নেটওয়ার্ক ত্রুটি',
+        onLoadMore: () => {},
+        reviews: [
+          {
+            id: 'rev-1',
+            selected_answer: 'A',
+            result_status: 'correct',
+            reviewed_at: '2027-01-01T12:00:00Z',
+          },
+        ],
+      })
+    )
+    assert.ok(historyErrorHtml.includes('নেটওয়ার্ক ত্রুটি'))
+    assert.ok(historyErrorHtml.includes('আবার চেষ্টা'))
+
+    const archivedRetryHtml = renderToStaticMarkup(
+      React.createElement(MistakeVaultRetryQuestion, {
+        item: { ...sampleItem, status: 'archived' },
+        hasPendingNotice: true,
+        onSelectOption: () => {},
+        onSubmitAnswer: () => {},
+        onSkipQuestion: () => {},
+        onRestoreItem: () => {},
+        onGoBack: () => {},
+      })
+    )
+    assert.ok(archivedRetryHtml.includes('আর্কাইভ করা আছে'))
+    assert.ok(archivedRetryHtml.includes('পুনরায় সক্রিয় করুন'))
+    assert.ok(archivedRetryHtml.includes('disabled'))
   } finally {
     await vite.close()
   }

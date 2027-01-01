@@ -1,4 +1,4 @@
-"""Mistake Vault collection, mastery tracking, filtering, and retry service."""
+"""Mistake Vault collection, mastery tracking, queue navigation, snapshots, and retries."""
 
 from datetime import datetime, timezone
 import math
@@ -70,14 +70,24 @@ def collect_mistakes_from_finalized_attempt(
     *,
     finalized_at: datetime,
 ) -> int:
-    """Atomically upsert MistakeVaultItem records inside exam finalization transaction."""
+    """Atomically upsert MistakeVaultItem records + historical snapshots during exam finalization."""
+    candidates = [
+        aq
+        for aq in attempt_questions
+        if aq.result_status in {"incorrect", "unanswered"}
+    ]
+    if not candidates:
+        return 0
+
     event_time = _ensure_utc(finalized_at) or datetime.now(timezone.utc)
+    q_ids = [aq.question_id for aq in candidates]
+    q_number_rows = db.execute(
+        select(Question.id, Question.question_number).where(Question.id.in_(q_ids))
+    ).all()
+    q_number_map = {row.id: int(row.question_number) for row in q_number_rows}
+
     collected = 0
-
-    for aq in attempt_questions:
-        if aq.result_status not in {"incorrect", "unanswered"}:
-            continue
-
+    for aq in candidates:
         is_wrong = aq.result_status == "incorrect"
         wrong_inc = 1 if is_wrong else 0
         skip_inc = 0 if is_wrong else 1
@@ -97,6 +107,18 @@ def collect_mistakes_from_finalized_attempt(
                 last_attempted_at=event_time,
                 last_reviewed_at=None,
                 mastered_at=None,
+                subject_id_snapshot=aq.subject_id,
+                topic_id_snapshot=aq.topic_id,
+                subject_name_snapshot=aq.subject_name_snapshot,
+                topic_name_snapshot=aq.topic_name_snapshot,
+                question_number_snapshot=q_number_map.get(aq.question_id),
+                question_text_snapshot=aq.question_text_snapshot,
+                option_a_snapshot=aq.option_a_snapshot,
+                option_b_snapshot=aq.option_b_snapshot,
+                option_c_snapshot=aq.option_c_snapshot,
+                option_d_snapshot=aq.option_d_snapshot,
+                correct_answer_snapshot=aq.correct_answer_snapshot,
+                explanation_snapshot=aq.explanation_snapshot,
             )
             .on_conflict_do_update(
                 index_elements=["user_id", "question_id"],
@@ -108,6 +130,52 @@ def collect_mistakes_from_finalized_attempt(
                     "mastered_at": None,
                     "last_attempted_at": event_time,
                     "updated_at": event_time,
+                    # Preserve historical snapshots captured on first encounter
+                    "subject_id_snapshot": func.coalesce(
+                        MistakeVaultItem.subject_id_snapshot, aq.subject_id
+                    ),
+                    "topic_id_snapshot": func.coalesce(
+                        MistakeVaultItem.topic_id_snapshot, aq.topic_id
+                    ),
+                    "subject_name_snapshot": func.coalesce(
+                        MistakeVaultItem.subject_name_snapshot,
+                        aq.subject_name_snapshot,
+                    ),
+                    "topic_name_snapshot": func.coalesce(
+                        MistakeVaultItem.topic_name_snapshot,
+                        aq.topic_name_snapshot,
+                    ),
+                    "question_number_snapshot": func.coalesce(
+                        MistakeVaultItem.question_number_snapshot,
+                        q_number_map.get(aq.question_id),
+                    ),
+                    "question_text_snapshot": func.coalesce(
+                        MistakeVaultItem.question_text_snapshot,
+                        aq.question_text_snapshot,
+                    ),
+                    "option_a_snapshot": func.coalesce(
+                        MistakeVaultItem.option_a_snapshot, aq.option_a_snapshot
+                    ),
+                    "option_b_snapshot": func.coalesce(
+                        MistakeVaultItem.option_b_snapshot, aq.option_b_snapshot
+                    ),
+                    "option_c_snapshot": func.coalesce(
+                        MistakeVaultItem.option_c_snapshot, aq.option_c_snapshot
+                    ),
+                    "option_d_snapshot": func.coalesce(
+                        MistakeVaultItem.option_d_snapshot, aq.option_d_snapshot
+                    ),
+                    "correct_answer_snapshot": func.coalesce(
+                        MistakeVaultItem.correct_answer_snapshot,
+                        aq.correct_answer_snapshot,
+                    ),
+                    "explanation_snapshot": case(
+                        (
+                            MistakeVaultItem.question_text_snapshot.is_(None),
+                            aq.explanation_snapshot,
+                        ),
+                        else_=MistakeVaultItem.explanation_snapshot,
+                    ),
                 },
             )
         )
@@ -117,13 +185,49 @@ def collect_mistakes_from_finalized_attempt(
     return collected
 
 
-def _option_text_map(question: Question) -> dict[str, str]:
+def _effective_option_map(item: MistakeVaultItem) -> dict[str, str]:
+    q = item.question
+    has_snap = item.question_text_snapshot is not None
     return {
-        "A": question.option_a,
-        "B": question.option_b,
-        "C": question.option_c,
-        "D": question.option_d,
+        "A": (
+            item.option_a_snapshot
+            if has_snap and item.option_a_snapshot is not None
+            else (q.option_a if q is not None else "")
+        ),
+        "B": (
+            item.option_b_snapshot
+            if has_snap and item.option_b_snapshot is not None
+            else (q.option_b if q is not None else "")
+        ),
+        "C": (
+            item.option_c_snapshot
+            if has_snap and item.option_c_snapshot is not None
+            else (q.option_c if q is not None else "")
+        ),
+        "D": (
+            item.option_d_snapshot
+            if has_snap and item.option_d_snapshot is not None
+            else (q.option_d if q is not None else "")
+        ),
     }
+
+
+def _effective_correct_answer(item: MistakeVaultItem) -> str:
+    if item.correct_answer_snapshot is not None:
+        return item.correct_answer_snapshot
+    if item.question is not None:
+        return item.question.correct_option
+    raise MistakeVaultDomainError(
+        "প্রশ্নটির সঠিক উত্তর পাওয়া যায়নি।",
+        code="missing_answer_reference",
+        status_code=500,
+    )
+
+
+def _effective_explanation(item: MistakeVaultItem) -> str | None:
+    if item.question_text_snapshot is not None:
+        return item.explanation_snapshot
+    return item.question.explanation if item.question is not None else None
 
 
 def _question_is_retryable(question: Question | None) -> bool:
@@ -145,6 +249,42 @@ def _serialize_vault_item(
     subject = q.subject if q is not None else None
     topic = q.topic if q is not None else None
 
+    question_text = (
+        item.question_text_snapshot
+        if item.question_text_snapshot is not None
+        else (q.question_text if q is not None else "")
+    )
+    question_number = (
+        int(item.question_number_snapshot)
+        if item.question_number_snapshot is not None
+        else (int(q.question_number) if q is not None else 0)
+    )
+    subject_id = item.subject_id_snapshot or (q.subject_id if q is not None else None)
+    topic_id = item.topic_id_snapshot or (q.topic_id if q is not None else None)
+
+    subject_name = (
+        item.subject_name_snapshot
+        if item.subject_name_snapshot is not None
+        else (subject.name if subject is not None else "")
+    )
+    subject_name_bn = (
+        item.subject_name_snapshot
+        if item.subject_name_snapshot is not None
+        else (subject.name_bn if subject is not None else None)
+    )
+    topic_name = (
+        item.topic_name_snapshot
+        if item.topic_name_snapshot is not None
+        else (topic.name if topic is not None else "")
+    )
+    topic_name_bn = (
+        item.topic_name_snapshot
+        if item.topic_name_snapshot is not None
+        else (topic.name_bn if topic is not None else None)
+    )
+
+    opt_map = _effective_option_map(item)
+
     return {
         "id": item.id,
         "question_id": item.question_id,
@@ -159,21 +299,21 @@ def _serialize_vault_item(
         "mastered_at": _ensure_utc(item.mastered_at),
         "question_is_active": _question_is_retryable(q),
         "question": {
-            "id": q.id,
-            "question_number": int(q.question_number),
-            "question_text": q.question_text,
-            "subject_id": q.subject_id,
-            "subject_name": subject.name if subject is not None else "",
-            "subject_name_bn": subject.name_bn if subject is not None else None,
-            "topic_id": q.topic_id,
-            "topic_name": topic.name if topic is not None else "",
-            "topic_name_bn": topic.name_bn if topic is not None else None,
-            "difficulty": q.difficulty,
-            "exam_name": q.exam_name,
-            "exam_year": q.exam_year,
+            "id": item.question_id,
+            "question_number": question_number,
+            "question_text": question_text,
+            "subject_id": subject_id,
+            "subject_name": subject_name,
+            "subject_name_bn": subject_name_bn,
+            "topic_id": topic_id,
+            "topic_name": topic_name,
+            "topic_name_bn": topic_name_bn,
+            "difficulty": q.difficulty if q is not None else None,
+            "exam_name": q.exam_name if q is not None else None,
+            "exam_year": q.exam_year if q is not None else None,
             "options": [
                 {"key": key, "text": text_val}
-                for key, text_val in _option_text_map(q).items()
+                for key, text_val in opt_map.items()
                 if text_val
             ],
         },
@@ -188,6 +328,68 @@ def _serialize_review(review: MistakeVaultReview) -> dict[str, Any]:
         "result_status": review.result_status,
         "reviewed_at": _ensure_utc(review.reviewed_at),
     }
+
+
+def _order_clauses_for_sort(sort_by: str) -> tuple[Any, ...]:
+    if sort_by == "most_wrong":
+        return (
+            (MistakeVaultItem.wrong_count + MistakeVaultItem.skipped_count).desc(),
+            MistakeVaultItem.wrong_count.desc(),
+            MistakeVaultItem.last_attempted_at.desc(),
+            MistakeVaultItem.id.asc(),
+        )
+    if sort_by == "recently_added":
+        return (
+            MistakeVaultItem.first_added_at.desc(),
+            MistakeVaultItem.created_at.desc(),
+            MistakeVaultItem.id.asc(),
+        )
+    if sort_by == "oldest_first":
+        return (
+            MistakeVaultItem.first_added_at.asc(),
+            MistakeVaultItem.created_at.asc(),
+            MistakeVaultItem.id.asc(),
+        )
+    return (
+        MistakeVaultItem.last_attempted_at.desc(),
+        MistakeVaultItem.created_at.desc(),
+        MistakeVaultItem.id.asc(),
+    )
+
+
+def _apply_item_filters(
+    stmt: Any,
+    *,
+    q: str = "",
+    subject_id: uuid.UUID | None = None,
+    topic_id: uuid.UUID | None = None,
+) -> Any:
+    if subject_id is not None:
+        stmt = stmt.where(
+            func.coalesce(MistakeVaultItem.subject_id_snapshot, Question.subject_id)
+            == subject_id
+        )
+    if topic_id is not None:
+        stmt = stmt.where(
+            func.coalesce(MistakeVaultItem.topic_id_snapshot, Question.topic_id)
+            == topic_id
+        )
+    cleaned_q = q.strip()
+    if cleaned_q:
+        pattern = f"%{cleaned_q}%"
+        stmt = stmt.where(
+            or_(
+                MistakeVaultItem.question_text_snapshot.ilike(pattern),
+                MistakeVaultItem.subject_name_snapshot.ilike(pattern),
+                MistakeVaultItem.topic_name_snapshot.ilike(pattern),
+                Question.question_text.ilike(pattern),
+                Subject.name.ilike(pattern),
+                Subject.name_bn.ilike(pattern),
+                Topic.name.ilike(pattern),
+                Topic.name_bn.ilike(pattern),
+            )
+        )
+    return stmt
 
 
 def get_mistake_vault_overview(
@@ -227,14 +429,17 @@ def get_mistake_vault_overview(
 
 def list_mistake_vault_subjects(db: Session, user: User) -> list[dict[str, Any]]:
     """Return active question-bank subjects with active topics and user item counts."""
+    eff_subj_id = func.coalesce(
+        MistakeVaultItem.subject_id_snapshot, Question.subject_id
+    )
     counts_rows = db.execute(
         select(
-            Question.subject_id,
+            eff_subj_id.label("subject_id"),
             func.count(MistakeVaultItem.id).label("item_count"),
         )
-        .join(MistakeVaultItem, MistakeVaultItem.question_id == Question.id)
+        .join(Question, Question.id == MistakeVaultItem.question_id)
         .where(MistakeVaultItem.user_id == user.id)
-        .group_by(Question.subject_id)
+        .group_by(eff_subj_id)
     ).all()
     count_by_subject = {row.subject_id: int(row.item_count) for row in counts_rows}
 
@@ -244,7 +449,9 @@ def list_mistake_vault_subjects(db: Session, user: User) -> list[dict[str, Any]]
             .options(joinedload(Subject.topics))
             .where(Subject.is_active.is_(True))
             .order_by(Subject.display_order.asc(), Subject.name.asc())
-        ).unique().all()
+        )
+        .unique()
+        .all()
     )
 
     result: list[dict[str, Any]] = []
@@ -331,24 +538,9 @@ def list_mistake_vault_items(
             MistakeVaultItem.status == cleaned_status,
         )
     )
-
-    if subject_id is not None:
-        base_stmt = base_stmt.where(Question.subject_id == subject_id)
-    if topic_id is not None:
-        base_stmt = base_stmt.where(Question.topic_id == topic_id)
-
-    cleaned_q = q.strip()
-    if cleaned_q:
-        pattern = f"%{cleaned_q}%"
-        base_stmt = base_stmt.where(
-            or_(
-                Question.question_text.ilike(pattern),
-                Subject.name.ilike(pattern),
-                Subject.name_bn.ilike(pattern),
-                Topic.name.ilike(pattern),
-                Topic.name_bn.ilike(pattern),
-            )
-        )
+    base_stmt = _apply_item_filters(
+        base_stmt, q=q, subject_id=subject_id, topic_id=topic_id
+    )
 
     total_items = int(
         db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
@@ -361,28 +553,7 @@ def list_mistake_vault_items(
             status_code=404,
         )
 
-    if cleaned_sort == "most_wrong":
-        order_clauses = (
-            (MistakeVaultItem.wrong_count + MistakeVaultItem.skipped_count).desc(),
-            MistakeVaultItem.wrong_count.desc(),
-            MistakeVaultItem.last_attempted_at.desc(),
-        )
-    elif cleaned_sort == "recently_added":
-        order_clauses = (
-            MistakeVaultItem.first_added_at.desc(),
-            MistakeVaultItem.created_at.desc(),
-        )
-    elif cleaned_sort == "oldest_first":
-        order_clauses = (
-            MistakeVaultItem.first_added_at.asc(),
-            MistakeVaultItem.created_at.asc(),
-        )
-    else:
-        order_clauses = (
-            MistakeVaultItem.last_attempted_at.desc(),
-            MistakeVaultItem.created_at.desc(),
-        )
-
+    order_clauses = _order_clauses_for_sort(cleaned_sort)
     offset = (page - 1) * page_size
     rows = list(
         db.scalars(base_stmt.order_by(*order_clauses).offset(offset).limit(page_size))
@@ -402,6 +573,89 @@ def list_mistake_vault_items(
             "has_next": page < total_pages,
         },
         "overview": get_mistake_vault_overview(db, user),
+    }
+
+
+def _resolve_queue_context(
+    db: Session,
+    user: User,
+    current_item: MistakeVaultItem,
+    *,
+    q: str = "",
+    subject_id: uuid.UUID | None = None,
+    topic_id: uuid.UUID | None = None,
+    sort_by: str = "recently_attempted",
+) -> dict[str, Any]:
+    """Compute prev/next/position across ALL matching active mistakes via SQL window functions."""
+    cleaned_sort = sort_by.strip().lower()
+    if cleaned_sort not in VALID_SORTS:
+        cleaned_sort = "recently_attempted"
+
+    order_clauses = _order_clauses_for_sort(cleaned_sort)
+
+    anchor_stmt = (
+        select(
+            MistakeVaultItem.id,
+            MistakeVaultItem.status,
+            func.lag(MistakeVaultItem.id).over(order_by=order_clauses).label("prev_id"),
+            func.lead(MistakeVaultItem.id).over(order_by=order_clauses).label("next_id"),
+            func.row_number().over(order_by=order_clauses).label("pos"),
+        )
+        .join(Question, Question.id == MistakeVaultItem.question_id)
+        .join(Subject, Subject.id == Question.subject_id)
+        .join(Topic, Topic.id == Question.topic_id)
+        .where(
+            MistakeVaultItem.user_id == user.id,
+            or_(
+                MistakeVaultItem.status == "active",
+                MistakeVaultItem.id == current_item.id,
+            ),
+        )
+    )
+    anchor_stmt = _apply_item_filters(
+        anchor_stmt, q=q, subject_id=subject_id, topic_id=topic_id
+    )
+    subq = anchor_stmt.subquery()
+    anchor_row = db.execute(
+        select(subq.c.prev_id, subq.c.next_id, subq.c.pos).where(
+            subq.c.id == current_item.id
+        )
+    ).first()
+
+    active_stmt = (
+        select(func.count(MistakeVaultItem.id))
+        .join(Question, Question.id == MistakeVaultItem.question_id)
+        .join(Subject, Subject.id == Question.subject_id)
+        .join(Topic, Topic.id == Question.topic_id)
+        .where(
+            MistakeVaultItem.user_id == user.id,
+            MistakeVaultItem.status == "active",
+        )
+    )
+    active_stmt = _apply_item_filters(
+        active_stmt, q=q, subject_id=subject_id, topic_id=topic_id
+    )
+    active_count = int(db.scalar(active_stmt) or 0)
+
+    if anchor_row is None:
+        return {
+            "position": None,
+            "total_active": active_count,
+            "prev_item_id": None,
+            "next_item_id": None,
+        }
+
+    # If current_item is active, pos is its exact active position; otherwise position is null while prev/next still work
+    pos = (
+        int(anchor_row.pos)
+        if current_item.status == "active" and anchor_row.pos is not None
+        else None
+    )
+    return {
+        "position": pos,
+        "total_active": active_count,
+        "prev_item_id": anchor_row.prev_id,
+        "next_item_id": anchor_row.next_id,
     }
 
 
@@ -434,23 +688,37 @@ def get_mistake_vault_item_detail(
     db: Session,
     user: User,
     item_id: uuid.UUID,
+    *,
+    include_queue: bool = False,
+    q: str = "",
+    subject_id: uuid.UUID | None = None,
+    topic_id: uuid.UUID | None = None,
+    sort_by: str = "recently_attempted",
 ) -> dict[str, Any]:
-    """Return one owned Mistake Vault item and recent reviews without revealing the answer."""
+    """Return one owned Mistake Vault item, initial paginated reviews, and optional queue neighbors."""
     item = _load_owned_vault_item(db, user, item_id)
     threshold = get_mastery_threshold(db)
-    recent_reviews = list(
-        db.scalars(
-            select(MistakeVaultReview)
-            .where(MistakeVaultReview.vault_item_id == item.id)
-            .order_by(
-                MistakeVaultReview.reviewed_at.desc(), MistakeVaultReview.id.desc()
-            )
-            .limit(20)
-        ).all()
+
+    reviews_page = list_mistake_vault_reviews(db, user, item.id, page=1, page_size=10)
+    queue_context = (
+        _resolve_queue_context(
+            db,
+            user,
+            item,
+            q=q,
+            subject_id=subject_id,
+            topic_id=topic_id,
+            sort_by=sort_by,
+        )
+        if include_queue
+        else None
     )
+
     return {
         "item": _serialize_vault_item(item, mastery_threshold=threshold),
-        "reviews": [_serialize_review(r) for r in recent_reviews],
+        "reviews": reviews_page["reviews"],
+        "reviews_pagination": reviews_page["pagination"],
+        "queue": queue_context,
     }
 
 
@@ -460,7 +728,7 @@ def list_mistake_vault_reviews(
     item_id: uuid.UUID,
     *,
     page: int = 1,
-    page_size: int = MAX_PAGE_SIZE,
+    page_size: int = DEFAULT_PAGE_SIZE,
 ) -> dict[str, Any]:
     """Return paginated MistakeVaultReview records for an owned item, newest first."""
     if page < 1:
@@ -521,9 +789,9 @@ def _build_review_response_payload(
     *,
     threshold: int,
 ) -> dict[str, Any]:
-    question = item.question
-    opt_map = _option_text_map(question)
-    correct_key = question.correct_option
+    opt_map = _effective_option_map(item)
+    correct_key = _effective_correct_answer(item)
+    explanation = _effective_explanation(item)
     return {
         "item_id": item.id,
         "review_id": review.id,
@@ -531,7 +799,7 @@ def _build_review_response_payload(
         "selected_answer": review.selected_answer,
         "correct_answer": correct_key,
         "correct_option_text": opt_map.get(correct_key, ""),
-        "explanation": question.explanation,
+        "explanation": explanation,
         "wrong_count": int(item.wrong_count),
         "skipped_count": int(item.skipped_count),
         "consecutive_correct": int(item.consecutive_correct),
@@ -553,7 +821,7 @@ def submit_mistake_vault_review(
     idempotency_key: str | None = None,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """Atomically evaluate a retry or skip, save review history, and apply mastery threshold."""
+    """Atomically evaluate retry/skip under user-level lock with idempotency & snapshot grading."""
     clean_key = (
         idempotency_key.strip()[:80]
         if isinstance(idempotency_key, str) and idempotency_key.strip()
@@ -572,7 +840,8 @@ def submit_mistake_vault_review(
                 )
             normalized_answer = cleaned
 
-    _acquire_vault_lock(db, "mistake_vault_review", f"{user.id}:{item_id}")
+    # Deadlock-free single consistent user-level lock serializes concurrent retries across items & daily usage.
+    _acquire_vault_lock(db, "mistake_vault_user", str(user.id))
 
     item = _load_owned_vault_item(db, user, item_id)
     threshold = get_mastery_threshold(db)
@@ -585,9 +854,22 @@ def submit_mistake_vault_review(
             )
         )
         if existing_review is not None:
+            if existing_review.selected_answer != normalized_answer:
+                raise MistakeVaultDomainError(
+                    "একই অনুরোধের আইডি দিয়ে ভিন্ন উত্তর জমা দেওয়া যাবে না।",
+                    code="idempotency_key_conflict",
+                    status_code=409,
+                )
             return _build_review_response_payload(
                 item, existing_review, threshold=threshold
             )
+
+    if item.status == "archived":
+        raise MistakeVaultDomainError(
+            "আর্কাইভ করা প্রশ্ন পুনরায় অনুশীলন করা যাবে না। অনুগ্রহ করে প্রথমে প্রশ্নটি পুনরায় সক্রিয় করুন।",
+            code="vault_item_archived",
+            status_code=409,
+        )
 
     if not _question_is_retryable(item.question):
         raise MistakeVaultDomainError(
@@ -601,7 +883,7 @@ def submit_mistake_vault_review(
     event_time = _ensure_utc(now_utc or datetime.now(timezone.utc)) or datetime.now(
         timezone.utc
     )
-    correct_key = item.question.correct_option
+    correct_key = _effective_correct_answer(item)
 
     if normalized_answer is None:
         result_status = "unanswered"
@@ -664,7 +946,7 @@ def update_mistake_vault_item_status(
             status_code=422,
         )
 
-    _acquire_vault_lock(db, "mistake_vault_review", f"{user.id}:{item_id}")
+    _acquire_vault_lock(db, "mistake_vault_user", str(user.id))
     item = _load_owned_vault_item(db, user, item_id)
 
     if normalized == "archived":

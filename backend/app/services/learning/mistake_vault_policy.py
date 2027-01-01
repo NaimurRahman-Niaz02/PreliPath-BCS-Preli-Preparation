@@ -1,9 +1,11 @@
 """Centralized subscription entitlement evaluation and usage recording for Mistake Vault."""
 
 from dataclasses import dataclass
+from datetime import datetime, timezone
 import uuid
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.db.base import dhaka_today
@@ -119,7 +121,24 @@ def record_mistake_vault_retry_usage(
     db: Session,
     user_id: uuid.UUID,
 ) -> None:
-    """Increment daily mistake_vault_retries counter inside the committed retry transaction."""
-    usage_row = _get_or_create_daily_usage(db, user_id)
-    usage_row.mistake_vault_retries = int(usage_row.mistake_vault_retries or 0) + 1
+    """Atomically increment daily mistake_vault_retries inside the locked transaction."""
+    today_dhaka = dhaka_today()
+    now_utc = datetime.now(timezone.utc)
+    stmt = (
+        pg_insert(UserDailyUsage)
+        .values(
+            user_id=user_id,
+            usage_date=today_dhaka,
+            mistake_vault_retries=1,
+            updated_at=now_utc,
+        )
+        .on_conflict_do_update(
+            index_elements=["user_id", "usage_date"],
+            set_={
+                "mistake_vault_retries": UserDailyUsage.mistake_vault_retries + 1,
+                "updated_at": now_utc,
+            },
+        )
+    )
+    db.execute(stmt)
     db.flush()

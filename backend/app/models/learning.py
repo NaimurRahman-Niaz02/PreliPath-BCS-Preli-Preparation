@@ -43,6 +43,10 @@ class MistakeVaultItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "wrong_count >= 0 AND skipped_count >= 0 AND consecutive_correct >= 0",
             name="counters_non_negative",
         ),
+        CheckConstraint(
+            "correct_answer_snapshot IS NULL OR correct_answer_snapshot IN ('A', 'B', 'C', 'D')",
+            name="correct_answer_snapshot",
+        ),
         Index("ix_mistake_vault_items_user_id_status", "user_id", "status"),
     )
 
@@ -86,6 +90,28 @@ class MistakeVaultItem(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     mastered_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    subject_id_snapshot: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True
+    )
+    topic_id_snapshot: Mapped[uuid.UUID | None] = mapped_column(
+        PG_UUID(as_uuid=True), nullable=True
+    )
+    subject_name_snapshot: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
+    topic_name_snapshot: Mapped[str | None] = mapped_column(
+        String(150), nullable=True
+    )
+    question_number_snapshot: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    question_text_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    option_a_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    option_b_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    option_c_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    option_d_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
+    correct_answer_snapshot: Mapped[str | None] = mapped_column(CHAR(1), nullable=True)
+    explanation_snapshot: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     user: Mapped[User] = relationship(back_populates="mistake_vault_items")
     question: Mapped[Question] = relationship(back_populates="mistake_vault_items")
