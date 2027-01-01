@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from app.schemas.ai import QuestionExplanationAIOutput
+from app.schemas.ai import QuestionExplanationAIOutput, WeaknessAnalysisAIOutput
 
 
 class AIProviderError(Exception):
@@ -26,7 +26,7 @@ class AIProviderError(Exception):
 
 @dataclass(frozen=True)
 class AIProviderRequest:
-    """Provider-agnostic question explanation generation request."""
+    """Provider-agnostic AI generation request."""
 
     system_instruction: str
     prompt: str
@@ -37,7 +37,7 @@ class AIProviderRequest:
 
 @dataclass(frozen=True)
 class AIProviderResult:
-    """Validated provider output paired with non-sensitive execution telemetry."""
+    """Validated question-explanation output paired with non-sensitive telemetry."""
 
     output: QuestionExplanationAIOutput
     provider: str
@@ -50,8 +50,23 @@ class AIProviderResult:
     duration_ms: int = 0
 
 
+@dataclass(frozen=True)
+class AIWeaknessProviderResult:
+    """Validated weakness-analysis output paired with non-sensitive telemetry."""
+
+    output: WeaknessAnalysisAIOutput
+    provider: str
+    model: str
+    provider_request_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    thought_tokens: int | None = None
+    total_tokens: int | None = None
+    duration_ms: int = 0
+
+
 class QuestionExplainerProvider(Protocol):
-    """Interface implemented by all AI question explanation providers."""
+    """Interface implemented by all PreliPath AI providers."""
 
     @property
     def provider_name(self) -> str:
@@ -65,4 +80,10 @@ class QuestionExplainerProvider(Protocol):
         self,
         request: AIProviderRequest,
     ) -> AIProviderResult:
-        """Generate and return a schema-validated explanation result."""
+        """Generate and return a schema-validated question explanation."""
+
+    def generate_weakness_analysis(
+        self,
+        request: AIProviderRequest,
+    ) -> AIWeaknessProviderResult:
+        """Generate and return a schema-validated weakness analysis."""

@@ -4,7 +4,7 @@ import json
 import logging
 from threading import Lock
 import time
-from typing import Any, cast
+from typing import Any, TypeVar, cast
 
 from google import genai
 from google.genai import errors as genai_errors
@@ -19,10 +19,11 @@ from google.genai._interactions import (
     RateLimitError as InteractionsRateLimitError,
 )
 import httpx
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 try:
     import httpx2
+
     _TIMEOUT_EXCEPTIONS: tuple[type[BaseException], ...] = (
         InteractionsTimeoutError,
         httpx.TimeoutException,
@@ -50,21 +51,26 @@ except ImportError:  # pragma: no cover
     )
 
 from app.core.config import settings
-from app.schemas.ai import QuestionExplanationAIOutput
+from app.schemas.ai import QuestionExplanationAIOutput, WeaknessAnalysisAIOutput
 from app.services.ai.providers.base import (
     AIProviderError,
     AIProviderRequest,
     AIProviderResult,
+    AIWeaknessProviderResult,
 )
 
 logger = logging.getLogger(__name__)
 
 ALLOWED_THINKING_LEVELS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh"})
-FAILED_INTERACTION_STATUSES: frozenset[str] = frozenset({"failed", "cancelled", "incomplete"})
+FAILED_INTERACTION_STATUSES: frozenset[str] = frozenset(
+    {"failed", "cancelled", "incomplete"}
+)
 
 DEFAULT_PROVIDER_UNAVAILABLE_MSG = (
     "এই মুহূর্তে AI ব্যাখ্যা তৈরি করা যাচ্ছে না। অনুগ্রহ করে পরে আবার চেষ্টা করুন।"
 )
+
+SchemaT = TypeVar("SchemaT", bound=BaseModel)
 
 
 def _extract_interaction_text(interaction: Any) -> str:
@@ -86,7 +92,11 @@ def _extract_interaction_text(interaction: Any) -> str:
                 if block_type == "thought":
                     continue
                 block_text = getattr(block, "text", None)
-                if isinstance(block_text, str) and block_text.strip() and block_type in (None, "text"):
+                if (
+                    isinstance(block_text, str)
+                    and block_text.strip()
+                    and block_type in (None, "text")
+                ):
                     step_parts.append(block_text)
         if step_parts:
             return "".join(step_parts).strip()
@@ -115,6 +125,33 @@ def _to_optional_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _simplify_gemini_schema(node: Any) -> Any:
+    """Strip grammar-heavy JSON Schema keywords that cause Gemini state explosions.
+
+    Full length, array bounds, and UUID constraints are still strictly enforced
+    by Pydantic (`output_schema.model_validate_json`) immediately after generation.
+    """
+    if isinstance(node, dict):
+        return {
+            key: _simplify_gemini_schema(value)
+            for key, value in node.items()
+            if key
+            not in {
+                "minLength",
+                "maxLength",
+                "minItems",
+                "maxItems",
+                "format",
+                "title",
+                "description",
+                "default",
+            }
+        }
+    if isinstance(node, list):
+        return [_simplify_gemini_schema(item) for item in node]
+    return node
 
 
 class GeminiProvider:
@@ -197,27 +234,41 @@ class GeminiProvider:
                     http_options=genai_types.HttpOptions(
                         base_url=self._base_url,
                         api_version=self._api_version,
+                        retry_options=genai_types.HttpRetryOptions(attempts=1),
                     ),
                 )
                 self._cached_client_key = cache_key
             return self._cached_client
 
-    def generate_question_explanation(
+    def _execute_structured_interaction(
         self,
         request: AIProviderRequest,
-    ) -> AIProviderResult:
-        """Call Gemini Interactions API (`v1beta/interactions`) with Pydantic schema output."""
+        *,
+        output_schema: type[SchemaT],
+        max_output_tokens: int,
+        timeout_seconds: int | None = None,
+        simplify_schema: bool = False,
+    ) -> tuple[SchemaT, str, str | None, int | None, int | None, int | None, int | None, int]:
+        """Shared Gemini Interactions API call + structured Pydantic JSON validation."""
         self._validate_runtime_configuration()
         client = self._get_client()
 
+        raw_schema = output_schema.model_json_schema()
+        effective_schema = (
+            _simplify_gemini_schema(raw_schema) if simplify_schema else raw_schema
+        )
+        effective_timeout = (
+            self._timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
+
         generation_config: dict[str, Any] = {
             "thinking_level": self._thinking_level,
-            "max_output_tokens": self._max_output_tokens,
+            "max_output_tokens": max_output_tokens,
         }
         response_format: dict[str, Any] = {
             "type": "text",
             "mime_type": "application/json",
-            "schema": QuestionExplanationAIOutput.model_json_schema(),
+            "schema": effective_schema,
         }
 
         started_monotonic = time.monotonic()
@@ -229,7 +280,7 @@ class GeminiProvider:
                 response_format=cast(Any, response_format),
                 generation_config=cast(Any, generation_config),
                 store=False,
-                timeout=float(self._timeout_seconds),
+                timeout=float(effective_timeout),
             )
         except _TIMEOUT_EXCEPTIONS as exc:
             logger.warning("Gemini Interactions request timed out (%s)", type(exc).__name__)
@@ -267,7 +318,9 @@ class GeminiProvider:
             logger.warning("Gemini Interactions status error (status=%s)", status_code)
             raise AIProviderError(
                 DEFAULT_PROVIDER_UNAVAILABLE_MSG,
-                code="provider_rate_limited" if status_code == 429 else "provider_unavailable",
+                code="provider_rate_limited"
+                if status_code == 429
+                else "provider_unavailable",
                 status_code=503,
                 failure_category=category,
             ) from exc
@@ -339,7 +392,7 @@ class GeminiProvider:
             )
 
         try:
-            validated_output = QuestionExplanationAIOutput.model_validate_json(raw_text)
+            validated_output = output_schema.model_validate_json(raw_text)
         except (ValidationError, json.JSONDecodeError, ValueError) as exc:
             logger.warning("Gemini response failed structured output validation")
             raise AIProviderError(
@@ -351,14 +404,77 @@ class GeminiProvider:
 
         usage = getattr(interaction, "usage", None)
         raw_id = getattr(interaction, "id", None)
+        return (
+            validated_output,
+            getattr(interaction, "model", None) or self._model,
+            raw_id if isinstance(raw_id, str) and raw_id else None,
+            _to_optional_int(getattr(usage, "total_input_tokens", None)),
+            _to_optional_int(getattr(usage, "total_output_tokens", None)),
+            _to_optional_int(getattr(usage, "total_thought_tokens", None)),
+            _to_optional_int(getattr(usage, "total_tokens", None)),
+            duration_ms,
+        )
+
+    def generate_question_explanation(
+        self,
+        request: AIProviderRequest,
+    ) -> AIProviderResult:
+        """Call Gemini Interactions API (`v1beta/interactions`) for Question Explainer."""
+        (
+            output,
+            model,
+            req_id,
+            in_tok,
+            out_tok,
+            thought_tok,
+            total_tok,
+            duration_ms,
+        ) = self._execute_structured_interaction(
+            request,
+            output_schema=QuestionExplanationAIOutput,
+            max_output_tokens=self._max_output_tokens,
+        )
         return AIProviderResult(
-            output=validated_output,
+            output=output,
             provider=self.provider_name,
-            model=getattr(interaction, "model", None) or self._model,
-            provider_request_id=raw_id if isinstance(raw_id, str) and raw_id else None,
-            input_tokens=_to_optional_int(getattr(usage, "total_input_tokens", None)),
-            output_tokens=_to_optional_int(getattr(usage, "total_output_tokens", None)),
-            thought_tokens=_to_optional_int(getattr(usage, "total_thought_tokens", None)),
-            total_tokens=_to_optional_int(getattr(usage, "total_tokens", None)),
+            model=model,
+            provider_request_id=req_id,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            thought_tokens=thought_tok,
+            total_tokens=total_tok,
+            duration_ms=duration_ms,
+        )
+
+    def generate_weakness_analysis(
+        self,
+        request: AIProviderRequest,
+    ) -> AIWeaknessProviderResult:
+        """Call Gemini Interactions API (`v1beta/interactions`) for Weakness Analysis."""
+        (
+            output,
+            model,
+            req_id,
+            in_tok,
+            out_tok,
+            thought_tok,
+            total_tok,
+            duration_ms,
+        ) = self._execute_structured_interaction(
+            request,
+            output_schema=WeaknessAnalysisAIOutput,
+            max_output_tokens=max(self._max_output_tokens, 2500),
+            timeout_seconds=max(self._timeout_seconds, 90),
+            simplify_schema=True,
+        )
+        return AIWeaknessProviderResult(
+            output=output,
+            provider=self.provider_name,
+            model=model,
+            provider_request_id=req_id,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            thought_tokens=thought_tok,
+            total_tokens=total_tok,
             duration_ms=duration_ms,
         )

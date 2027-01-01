@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AccountPage from './pages/AccountPage'
 import AdminPage from './pages/AdminPage'
+import AIAnalysisPage from './pages/AIAnalysisPage'
 import CheckEmail from './pages/authentication/CheckEmail'
 import ForgotPassword from './pages/authentication/ForgotPassword'
 import Login from './pages/authentication/Login'
@@ -122,6 +123,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <DashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/dashboard/ai-analysis"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <AIAnalysisPage />
             </ProtectedRoute>
           }
         />

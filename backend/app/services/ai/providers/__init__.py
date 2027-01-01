@@ -5,6 +5,7 @@ from app.services.ai.providers.base import (
     AIProviderError,
     AIProviderRequest,
     AIProviderResult,
+    AIWeaknessProviderResult,
     QuestionExplainerProvider,
 )
 from app.services.ai.providers.gemini_provider import GeminiProvider
@@ -40,6 +41,7 @@ __all__ = [
     "AIProviderError",
     "AIProviderRequest",
     "AIProviderResult",
+    "AIWeaknessProviderResult",
     "GeminiProvider",
     "MockAIProvider",
     "QuestionExplainerProvider",

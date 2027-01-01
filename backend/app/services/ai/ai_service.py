@@ -28,6 +28,11 @@ from app.services.ai.providers import (
     QuestionExplainerProvider,
     get_ai_provider,
 )
+from app.services.ai.weakness_analysis_service import (
+    compute_weakness_statistics,
+    generate_or_get_weakness_analysis,
+    get_latest_weakness_analysis,
+)
 
 
 def _build_initial_metadata(

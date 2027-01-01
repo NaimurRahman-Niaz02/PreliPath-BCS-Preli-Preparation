@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { LayoutDashboard, LogOut, Shield, ShieldCheck, UserCog } from 'lucide-react'
+import { BarChart3, LayoutDashboard, LogOut, Shield, ShieldCheck, UserCog } from 'lucide-react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import logo from '../../assets/prelipath-logo.png'
 import { useAuth } from '../../hooks/useAuth'
@@ -52,9 +52,14 @@ export default function AppShell({ children }) {
             aria-label="প্রধান নেভিগেশন"
             className="flex flex-wrap items-center gap-1.5 sm:gap-2"
           >
-            <NavLink to="/dashboard" className={navLinkClass}>
+            <NavLink to="/dashboard" end className={navLinkClass}>
               <LayoutDashboard className="h-4 w-4" aria-hidden="true" />
               <span>ড্যাশবোর্ড</span>
+            </NavLink>
+
+            <NavLink to="/dashboard/ai-analysis" className={navLinkClass}>
+              <BarChart3 className="h-4 w-4" aria-hidden="true" />
+              <span>দুর্বলতা বিশ্লেষণ</span>
             </NavLink>
 
             <NavLink to="/account" className={navLinkClass}>

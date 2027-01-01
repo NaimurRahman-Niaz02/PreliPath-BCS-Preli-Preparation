@@ -17,7 +17,9 @@ from app.services.ai.context_builder import AIDomainError
 from app.services.subscription import get_user_subscription_status
 
 AI_EXPLANATION_FEATURE_CODE = "ai_explanation"
+WEAKNESS_ANALYSIS_FEATURE_CODE = "weakness_analysis"
 EXPLAIN_QUESTION_TYPE = "explain_question"
+WEAKNESS_ANALYSIS_TYPE = "weakness_analysis"
 
 
 @dataclass(frozen=True)
@@ -49,11 +51,49 @@ def _dhaka_month_start_utc(today_dhaka: date) -> datetime:
     return month_start_local.astimezone(timezone.utc)
 
 
-def reserve_ai_explanation_quota(
+def _resolve_plan_entitlement(
+    db: Session,
+    user_id: uuid.UUID,
+    feature_code: str,
+) -> tuple[str, PlanEntitlement | None]:
+    sub_status = get_user_subscription_status(db, user_id)
+    plan_code = "PRO" if sub_status.is_pro else "FREE"
+    entitlement = db.scalar(
+        select(PlanEntitlement)
+        .join(SubscriptionPlan, SubscriptionPlan.id == PlanEntitlement.plan_id)
+        .where(
+            SubscriptionPlan.code == plan_code,
+            PlanEntitlement.feature_code == feature_code,
+        )
+    )
+    return sub_status.effective_plan, entitlement
+
+
+def verify_ai_feature_access(
     db: Session,
     *,
     user_id: uuid.UUID,
-    question_id: uuid.UUID,
+    feature_code: str,
+) -> str:
+    """Verify the user's current plan allows the requested AI feature (enabled or limited)."""
+    effective_plan, entitlement = _resolve_plan_entitlement(db, user_id, feature_code)
+    access_mode = entitlement.access_mode if entitlement is not None else "disabled"
+    if access_mode in {"disabled", "unconfigured"}:
+        raise AIDomainError(
+            "এই সুবিধাটি ব্যবহার করতে আপনার সাবস্ক্রিপশন আপডেট করুন।",
+            code="entitlement_disabled",
+            status_code=403,
+        )
+    return effective_plan
+
+
+def reserve_ai_quota(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    feature_code: str,
+    interaction_type: str,
+    question_id: uuid.UUID | None,
     provider_name: str,
     model_name: str,
     request_metadata: dict[str, Any],
@@ -70,7 +110,7 @@ def reserve_ai_explanation_quota(
         .join(SubscriptionPlan, SubscriptionPlan.id == PlanEntitlement.plan_id)
         .where(
             SubscriptionPlan.code == plan_code,
-            PlanEntitlement.feature_code == AI_EXPLANATION_FEATURE_CODE,
+            PlanEntitlement.feature_code == feature_code,
         )
     )
 
@@ -108,7 +148,7 @@ def reserve_ai_explanation_quota(
                 db.scalar(
                     select(func.count(AIInteraction.id)).where(
                         AIInteraction.user_id == user_id,
-                        AIInteraction.interaction_type == EXPLAIN_QUESTION_TYPE,
+                        AIInteraction.interaction_type == interaction_type,
                         AIInteraction.status.in_(("pending", "completed")),
                         AIInteraction.created_at >= month_start_utc,
                     )
@@ -117,7 +157,7 @@ def reserve_ai_explanation_quota(
             )
             if used_month >= limit_value:
                 raise AIDomainError(
-                    "আপনার এই মাসের AI ব্যাখ্যার সীমা শেষ হয়েছে।",
+                    "আপনার এই মাসের AI সুবিধার সীমা শেষ হয়েছে।",
                     code="entitlement_limit_reached",
                     status_code=403,
                 )
@@ -126,7 +166,7 @@ def reserve_ai_explanation_quota(
                 db.scalar(
                     select(func.count(AIInteraction.id)).where(
                         AIInteraction.user_id == user_id,
-                        AIInteraction.interaction_type == EXPLAIN_QUESTION_TYPE,
+                        AIInteraction.interaction_type == interaction_type,
                         AIInteraction.status.in_(("pending", "completed")),
                     )
                 )
@@ -134,7 +174,7 @@ def reserve_ai_explanation_quota(
             )
             if used_lifetime >= limit_value:
                 raise AIDomainError(
-                    "আপনার AI ব্যাখ্যার নির্ধারিত সীমা শেষ হয়েছে।",
+                    "আপনার AI সুবিধার নির্ধারিত সীমা শেষ হয়েছে।",
                     code="entitlement_limit_reached",
                     status_code=403,
                 )
@@ -167,7 +207,7 @@ def reserve_ai_explanation_quota(
         user_id=user_id,
         question_id=question_id,
         exam_attempt_id=None,
-        interaction_type=EXPLAIN_QUESTION_TYPE,
+        interaction_type=interaction_type,
         provider=provider_name,
         model=model_name,
         status="pending",
@@ -181,6 +221,28 @@ def reserve_ai_explanation_quota(
         interaction_id=interaction.id,
         reserved_usage_date=today_dhaka,
         effective_plan=sub_status.effective_plan,
+    )
+
+
+def reserve_ai_explanation_quota(
+    db: Session,
+    *,
+    user_id: uuid.UUID,
+    question_id: uuid.UUID,
+    provider_name: str,
+    model_name: str,
+    request_metadata: dict[str, Any],
+) -> ReservedAIRequest:
+    """Backwards-compatible quota reservation wrapper for Question Explainer."""
+    return reserve_ai_quota(
+        db,
+        user_id=user_id,
+        feature_code=AI_EXPLANATION_FEATURE_CODE,
+        interaction_type=EXPLAIN_QUESTION_TYPE,
+        question_id=question_id,
+        provider_name=provider_name,
+        model_name=model_name,
+        request_metadata=request_metadata,
     )
 
 

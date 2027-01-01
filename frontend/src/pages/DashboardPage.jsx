@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import {
   ArrowRight,
   BookOpenCheck,
@@ -8,11 +9,43 @@ import {
   UserCog,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import WeaknessDashboardCard from '../components/ai/WeaknessDashboardCard'
 import AppShell from '../components/layout/AppShell'
 import { useAuth } from '../hooks/useAuth'
+import { getLatestWeaknessAnalysis } from '../services/api/aiService'
+import { mapAIExplanationError } from '../utils/aiErrorFormat'
 
 export default function DashboardPage() {
   const { user, isAdmin, authProviders, authMode } = useAuth()
+  const [weaknessLatest, setWeaknessLatest] = useState(null)
+  const [isLoadingWeakness, setIsLoadingWeakness] = useState(true)
+  const [weaknessError, setWeaknessError] = useState(null)
+
+  useEffect(() => {
+    let active = true
+    setIsLoadingWeakness(true)
+    getLatestWeaknessAnalysis('last_30_days')
+      .then((res) => {
+        if (active) {
+          setWeaknessLatest(res)
+          setWeaknessError(null)
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setWeaknessLatest(null)
+          setWeaknessError(mapAIExplanationError(error))
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoadingWeakness(false)
+        }
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const hasPassword = Boolean(user?.has_password)
   const hasGoogle = authProviders.includes('google')
@@ -86,6 +119,12 @@ export default function DashboardPage() {
             </div>
           </dl>
         </section>
+
+        <WeaknessDashboardCard
+          latestData={weaknessLatest}
+          isLoading={isLoadingWeakness}
+          errorState={weaknessError}
+        />
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <Link

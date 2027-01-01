@@ -1,11 +1,15 @@
-"""Pydantic schemas for PreliPath AI question explanation requests and outputs."""
+"""Pydantic schemas for PreliPath AI Question Explainer and Weakness Analyzer."""
 
+from datetime import datetime
 from typing import Literal
 import uuid
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 VALID_OPTION_KEYS: frozenset[str] = frozenset({"A", "B", "C", "D"})
+AnalysisPeriod = Literal["last_7_days", "last_30_days", "last_90_days", "all_time"]
+ClassificationType = Literal["strong", "moderate", "weak", "insufficient_data"]
+TrendStatusType = Literal["improving", "declining", "stable", "insufficient_history"]
 
 
 def _strip_required_text(value: str, field_name: str) -> str:
@@ -129,3 +133,229 @@ class AIQuestionExplanationResponse(BaseModel):
     is_selected_correct: bool
     static_explanation: str | None = None
     ai_explanation: QuestionExplanationAIOutput
+
+
+# ---------------------------------------------------------------------------
+# Stage 3: AI Weakness Analyzer Schemas
+# ---------------------------------------------------------------------------
+
+
+class WeaknessAnalysisRequest(BaseModel):
+    """Client request to generate or retrieve a weakness analysis."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    period: AnalysisPeriod = "last_30_days"
+    language: Literal["bn", "en"] = "bn"
+    force_refresh: bool = False
+
+    @field_validator("period", mode="before")
+    @classmethod
+    def _normalize_period(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip().lower()
+        return value
+
+    @field_validator("language", mode="before")
+    @classmethod
+    def _normalize_weakness_language(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip().lower()
+            return cleaned if cleaned else "bn"
+        return value
+
+
+class PerformanceMetrics(BaseModel):
+    """Zero-safe backend performance metrics derived from ExamAttemptQuestion."""
+
+    total_questions: int = 0
+    answered_questions: int = 0
+    correct: int = 0
+    incorrect: int = 0
+    unanswered: int = 0
+    accuracy: float | None = None
+    coverage: float | None = None
+    unanswered_rate: float | None = None
+    sample_sufficient: bool = False
+
+
+class SubjectWeaknessStats(PerformanceMetrics):
+    """Subject-level examination statistics paired with Mistake Vault signals."""
+
+    subject_id: uuid.UUID
+    subject_name: str
+    subject_slug: str | None = None
+    classification: ClassificationType = "insufficient_data"
+    previous_accuracy: float | None = None
+    accuracy_delta_pp: float | None = None
+    trend_status: TrendStatusType = "insufficient_history"
+    active_mistakes: int = 0
+    mastered_mistakes: int = 0
+    recurring_wrong_count: int = 0
+    recurring_skipped_count: int = 0
+
+
+class TopicWeaknessStats(PerformanceMetrics):
+    """Topic-level examination statistics paired with Mistake Vault signals."""
+
+    topic_id: uuid.UUID
+    subject_id: uuid.UUID
+    subject_name: str
+    subject_slug: str | None = None
+    topic_name: str
+    classification: ClassificationType = "insufficient_data"
+    previous_accuracy: float | None = None
+    accuracy_delta_pp: float | None = None
+    trend_status: TrendStatusType = "insufficient_history"
+    recurring_mistakes: int = 0
+    active_mistakes: int = 0
+    mastered_mistakes: int = 0
+    recurring_wrong_count: int = 0
+    recurring_skipped_count: int = 0
+
+
+class MistakeVaultAnalyticsSummary(BaseModel):
+    """Separate Mistake Vault recurrence & revision metrics (never mixed into exam totals)."""
+
+    active_items: int = 0
+    mastered_items: int = 0
+    archived_items: int = 0
+    total_tracked_items: int = 0
+    cumulative_wrong_count: int = 0
+    cumulative_skipped_count: int = 0
+    multi_retry_items: int = 0
+    reviews_in_period: int = 0
+    correct_retries_in_period: int = 0
+    incorrect_retries_in_period: int = 0
+    skipped_retries_in_period: int = 0
+
+
+class WeaknessStatisticsPayload(BaseModel):
+    """Complete authoritative PostgreSQL statistics returned to frontend and prompt builder."""
+
+    period: AnalysisPeriod
+    timezone: str = "Asia/Dhaka"
+    min_sample_size: int = 5
+    total_exams: int = 0
+    total_questions: int = 0
+    answered_questions: int = 0
+    correct: int = 0
+    incorrect: int = 0
+    unanswered: int = 0
+    accuracy: float | None = None
+    coverage: float | None = None
+    unanswered_rate: float | None = None
+    previous_accuracy: float | None = None
+    accuracy_delta_pp: float | None = None
+    trend_status: TrendStatusType = "insufficient_history"
+    mistake_vault_summary: MistakeVaultAnalyticsSummary
+    subjects: list[SubjectWeaknessStats] = Field(default_factory=list)
+    topics: list[TopicWeaknessStats] = Field(default_factory=list)
+
+
+class WeakTopicAnalysis(BaseModel):
+    """AI interpretation for a single topic referenced by real topic UUID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    topic_id: uuid.UUID
+    explanation: str = Field(min_length=1, max_length=700)
+    recommendation: str = Field(min_length=1, max_length=500)
+
+    @field_validator("explanation", "recommendation")
+    @classmethod
+    def _clean_topic_texts(cls, value: str, info) -> str:
+        return _strip_required_text(value, info.field_name or "field")
+
+
+class WeakSubjectAnalysis(BaseModel):
+    """AI interpretation for a single subject referenced by real subject UUID."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject_id: uuid.UUID
+    classification: ClassificationType
+    explanation: str = Field(min_length=1, max_length=900)
+    weak_topics: list[WeakTopicAnalysis] = Field(default_factory=list, max_length=15)
+
+    @field_validator("explanation")
+    @classmethod
+    def _clean_subject_explanation(cls, value: str) -> str:
+        return _strip_required_text(value, "explanation")
+
+
+class MistakePatternAnalysis(BaseModel):
+    """AI interpretation of recurring Mistake Vault patterns."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    pattern_type: Literal[
+        "repeated_wrong",
+        "repeated_skipped",
+        "unmastered",
+        "improving",
+        "mastered",
+    ]
+    subject_id: uuid.UUID | None = None
+    topic_id: uuid.UUID | None = None
+    explanation: str = Field(min_length=1, max_length=700)
+    recommendation: str = Field(min_length=1, max_length=500)
+
+    @field_validator("explanation", "recommendation")
+    @classmethod
+    def _clean_pattern_texts(cls, value: str, info) -> str:
+        return _strip_required_text(value, info.field_name or "field")
+
+
+class WeaknessRecommendation(BaseModel):
+    """Prioritized study recommendation anchored to a real PreliPath subject/topic."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    subject_id: uuid.UUID
+    topic_id: uuid.UUID | None = None
+    priority: Literal["high", "medium", "low"]
+    action: str = Field(min_length=1, max_length=400)
+    reason: str = Field(min_length=1, max_length=600)
+
+    @field_validator("action", "reason")
+    @classmethod
+    def _clean_rec_texts(cls, value: str, info) -> str:
+        return _strip_required_text(value, info.field_name or "field")
+
+
+class WeaknessAnalysisAIOutput(BaseModel):
+    """Validated structured JSON interpretation returned by AI for weakness analysis."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    summary: str = Field(min_length=1, max_length=1500)
+    subject_analyses: list[WeakSubjectAnalysis] = Field(default_factory=list, max_length=20)
+    recurring_patterns: list[MistakePatternAnalysis] = Field(default_factory=list, max_length=12)
+    recommendations: list[WeaknessRecommendation] = Field(default_factory=list, max_length=12)
+
+    @field_validator("summary")
+    @classmethod
+    def _clean_summary(cls, value: str) -> str:
+        return _strip_required_text(value, "summary")
+
+
+class WeaknessAnalysisResponse(BaseModel):
+    """Combined backend statistics + validated AI weakness analysis payload."""
+
+    interaction_id: uuid.UUID | None = None
+    period: AnalysisPeriod
+    generated_at: datetime | None = None
+    cached: bool = False
+    is_stale: bool = False
+    has_sufficient_data: bool = False
+    data_status: Literal["ready", "partial_data", "no_completed_exams"] = "no_completed_exams"
+    message: str | None = None
+    statistics: WeaknessStatisticsPayload
+    analysis: WeaknessAnalysisAIOutput | None = None
+
+
+class LatestWeaknessAnalysisResponse(WeaknessAnalysisResponse):
+    """Response for GET /ai/weakness-analysis/latest without triggering Gemini."""
+
+    has_saved_analysis: bool = False
