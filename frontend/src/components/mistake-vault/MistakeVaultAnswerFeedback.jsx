@@ -1,10 +1,14 @@
 import { CheckCircle2, HelpCircle, RotateCcw, XCircle } from 'lucide-react'
 import { getBengaliOptionLabel, toBanglaDigits } from '../../utils/examFormat'
+import AIExplanationPanel from '../ai/AIExplanationPanel'
 
 export default function MistakeVaultAnswerFeedback({
   feedback,
   onStartAnotherRetry = null,
   questionIsActive = true,
+  aiState = null,
+  onRequestAI = null,
+  onToggleAI = null,
 }) {
   if (!feedback) return null
 
@@ -87,6 +91,14 @@ export default function MistakeVaultAnswerFeedback({
           </button>
         ) : null}
       </div>
+
+      <AIExplanationPanel
+        visible={Boolean(feedback?.review_id && onRequestAI)}
+        buttonLabel="AI দিয়ে বিস্তারিত বুঝুন"
+        state={aiState}
+        onRequest={onRequestAI}
+        onToggleExpand={onToggleAI}
+      />
     </section>
   )
 }

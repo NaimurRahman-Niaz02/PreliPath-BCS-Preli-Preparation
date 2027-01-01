@@ -1,5 +1,6 @@
 import { CheckCircle2, ChevronDown, ChevronUp, Eye, Loader2, XCircle } from 'lucide-react'
 import { getBengaliOptionLabel, toBanglaDigits } from '../../utils/practiceFormat'
+import AIExplanationPanel from '../ai/AIExplanationPanel'
 
 const FONT_SIZE_CLASSES = {
   compact: {
@@ -26,8 +27,12 @@ export default function PracticeQuestionCard({
   isHighlighted = false,
   cardError = '',
   fontSize = 'normal',
+  checkedOption = null,
+  aiState = null,
   onCheckOption,
   onToggleAnswer,
+  onRequestAI = null,
+  onToggleAI = null,
 }) {
   const sizeStyles = FONT_SIZE_CLASSES[fontSize] || FONT_SIZE_CLASSES.normal
   const topicLabel = question.topic_name_bn || question.topic_name
@@ -170,6 +175,15 @@ export default function PracticeQuestionCard({
           ) : null}
         </div>
       ) : null}
+
+      <AIExplanationPanel
+        visible={Boolean(checkedOption && onRequestAI)}
+        buttonLabel="AI দিয়ে বুঝুন"
+        state={aiState}
+        onRequest={() => onRequestAI && onRequestAI(question.id)}
+        onToggleExpand={() => onToggleAI && onToggleAI(question.id)}
+        compact
+      />
     </article>
   )
 }

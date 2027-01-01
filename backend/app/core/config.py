@@ -261,6 +261,46 @@ class Settings:
         )
     )
 
+    # Gemini Interactions API & AI Explainer settings
+    ai_provider: str = field(
+        default_factory=lambda: os.getenv("AI_PROVIDER", "gemini").strip().lower()
+        or "gemini"
+    )
+    gemini_api_key: str = field(
+        default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip(),
+        repr=False,
+    )
+    gemini_model: str = field(
+        default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-4-hydrogen").strip()
+        or "gemini-4-hydrogen"
+    )
+    gemini_api_base_url: str = field(
+        default_factory=lambda: os.getenv(
+            "GEMINI_API_BASE_URL", "https://generativelanguage.googleapis.com"
+        )
+        .strip()
+        .rstrip("/")
+        or "https://generativelanguage.googleapis.com"
+    )
+    gemini_api_version: str = field(
+        default_factory=lambda: os.getenv("GEMINI_API_VERSION", "v1beta").strip()
+        or "v1beta"
+    )
+    ai_request_timeout: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("AI_REQUEST_TIMEOUT"), 30, minimum=1
+        )
+    )
+    ai_max_output_tokens: int = field(
+        default_factory=lambda: _parse_int(
+            os.getenv("AI_MAX_OUTPUT_TOKENS"), 2048, minimum=64
+        )
+    )
+    ai_thinking_level: str = field(
+        default_factory=lambda: os.getenv("AI_THINKING_LEVEL", "low").strip().lower()
+        or "low"
+    )
+
     def require_database_url(self) -> str:
         """Return a validated DATABASE_URL or raise ValueError if missing."""
         return validate_database_url(self.database_url)

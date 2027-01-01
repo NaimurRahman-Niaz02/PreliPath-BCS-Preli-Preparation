@@ -1,0 +1,364 @@
+"""Google Gemini Interactions API provider for PreliPath."""
+
+import json
+import logging
+from threading import Lock
+import time
+from typing import Any, cast
+
+from google import genai
+from google.genai import errors as genai_errors
+from google.genai import types as genai_types
+from google.genai._interactions import (
+    APIConnectionError as InteractionsConnectionError,
+    APIError as InteractionsAPIError,
+    APIStatusError as InteractionsStatusError,
+    APITimeoutError as InteractionsTimeoutError,
+    AuthenticationError as InteractionsAuthError,
+    PermissionDeniedError as InteractionsPermissionError,
+    RateLimitError as InteractionsRateLimitError,
+)
+import httpx
+from pydantic import ValidationError
+
+try:
+    import httpx2
+    _TIMEOUT_EXCEPTIONS: tuple[type[BaseException], ...] = (
+        InteractionsTimeoutError,
+        httpx.TimeoutException,
+        httpx2.TimeoutException,
+        TimeoutError,
+    )
+    _HTTP_EXCEPTIONS: tuple[type[BaseException], ...] = (
+        InteractionsConnectionError,
+        InteractionsAPIError,
+        httpx.HTTPError,
+        httpx2.HTTPError,
+        OSError,
+    )
+except ImportError:  # pragma: no cover
+    _TIMEOUT_EXCEPTIONS = (
+        InteractionsTimeoutError,
+        httpx.TimeoutException,
+        TimeoutError,
+    )
+    _HTTP_EXCEPTIONS = (
+        InteractionsConnectionError,
+        InteractionsAPIError,
+        httpx.HTTPError,
+        OSError,
+    )
+
+from app.core.config import settings
+from app.schemas.ai import QuestionExplanationAIOutput
+from app.services.ai.providers.base import (
+    AIProviderError,
+    AIProviderRequest,
+    AIProviderResult,
+)
+
+logger = logging.getLogger(__name__)
+
+ALLOWED_THINKING_LEVELS: frozenset[str] = frozenset({"low", "medium", "high", "xhigh"})
+FAILED_INTERACTION_STATUSES: frozenset[str] = frozenset({"failed", "cancelled", "incomplete"})
+
+DEFAULT_PROVIDER_UNAVAILABLE_MSG = (
+    "এই মুহূর্তে AI ব্যাখ্যা তৈরি করা যাচ্ছে না। অনুগ্রহ করে পরে আবার চেষ্টা করুন।"
+)
+
+
+def _extract_interaction_text(interaction: Any) -> str:
+    """Extract JSON response text from a Gemini Interactions API v2/v3 response."""
+    direct_text = getattr(interaction, "output_text", None)
+    if isinstance(direct_text, str) and direct_text.strip():
+        return direct_text.strip()
+
+    steps = getattr(interaction, "steps", None)
+    if isinstance(steps, list) and steps:
+        step_parts: list[str] = []
+        for step in steps:
+            step_type = getattr(step, "type", None)
+            if step_type != "model_output":
+                continue
+            content_blocks = getattr(step, "content", None) or []
+            for block in content_blocks:
+                block_type = getattr(block, "type", None)
+                if block_type == "thought":
+                    continue
+                block_text = getattr(block, "text", None)
+                if isinstance(block_text, str) and block_text.strip() and block_type in (None, "text"):
+                    step_parts.append(block_text)
+        if step_parts:
+            return "".join(step_parts).strip()
+
+    outputs = getattr(interaction, "outputs", None)
+    if isinstance(outputs, list) and outputs:
+        text_parts: list[str] = []
+        for block in outputs:
+            block_type = getattr(block, "type", None)
+            if block_type == "thought":
+                continue
+            block_text = getattr(block, "text", None)
+            if isinstance(block_text, str) and block_text.strip():
+                if block_type in (None, "text"):
+                    text_parts.append(block_text)
+        if text_parts:
+            return "".join(text_parts).strip()
+
+    return ""
+
+
+def _to_optional_int(value: Any) -> int | None:
+    if value is None:
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+class GeminiProvider:
+    """Gemini Interactions API wrapper enforcing structured JSON output and strict constraints."""
+
+    def __init__(
+        self,
+        *,
+        api_key: str | None = None,
+        model: str | None = None,
+        base_url: str | None = None,
+        api_version: str | None = None,
+        timeout_seconds: int | None = None,
+        max_output_tokens: int | None = None,
+        thinking_level: str | None = None,
+        client: Any | None = None,
+    ) -> None:
+        self._api_key = (
+            settings.gemini_api_key if api_key is None else api_key
+        ).strip()
+        self._model = (
+            settings.gemini_model if model is None else model
+        ).strip() or "gemini-4-hydrogen"
+        self._base_url = (
+            settings.gemini_api_base_url if base_url is None else base_url
+        ).strip().rstrip("/") or "https://generativelanguage.googleapis.com"
+        self._api_version = (
+            settings.gemini_api_version if api_version is None else api_version
+        ).strip() or "v1beta"
+        self._timeout_seconds = (
+            settings.ai_request_timeout if timeout_seconds is None else timeout_seconds
+        )
+        self._max_output_tokens = (
+            settings.ai_max_output_tokens
+            if max_output_tokens is None
+            else max_output_tokens
+        )
+        self._thinking_level = (
+            settings.ai_thinking_level if thinking_level is None else thinking_level
+        ).strip().lower() or "low"
+
+        self._lock = Lock()
+        self._injected_client = client
+        self._cached_client: Any | None = None
+        self._cached_client_key: tuple[str, str, str] | None = None
+
+    @property
+    def provider_name(self) -> str:
+        return "gemini"
+
+    @property
+    def model_name(self) -> str:
+        return self._model
+
+    def _validate_runtime_configuration(self) -> None:
+        if self._thinking_level not in ALLOWED_THINKING_LEVELS:
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="ai_configuration_error",
+                status_code=503,
+                failure_category="invalid_thinking_level",
+            )
+        if self._injected_client is None and not self._api_key:
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_unavailable",
+                status_code=503,
+                failure_category="missing_api_key",
+            )
+
+    def _get_client(self) -> Any:
+        if self._injected_client is not None:
+            return self._injected_client
+
+        cache_key = (self._api_key, self._base_url, self._api_version)
+        with self._lock:
+            if self._cached_client is None or self._cached_client_key != cache_key:
+                self._cached_client = genai.Client(
+                    api_key=self._api_key,
+                    http_options=genai_types.HttpOptions(
+                        base_url=self._base_url,
+                        api_version=self._api_version,
+                    ),
+                )
+                self._cached_client_key = cache_key
+            return self._cached_client
+
+    def generate_question_explanation(
+        self,
+        request: AIProviderRequest,
+    ) -> AIProviderResult:
+        """Call Gemini Interactions API (`v1beta/interactions`) with Pydantic schema output."""
+        self._validate_runtime_configuration()
+        client = self._get_client()
+
+        generation_config: dict[str, Any] = {
+            "thinking_level": self._thinking_level,
+            "max_output_tokens": self._max_output_tokens,
+        }
+        response_format: dict[str, Any] = {
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": QuestionExplanationAIOutput.model_json_schema(),
+        }
+
+        started_monotonic = time.monotonic()
+        try:
+            interaction = client.interactions.create(
+                model=self._model,
+                input=request.prompt,
+                system_instruction=request.system_instruction,
+                response_format=cast(Any, response_format),
+                generation_config=cast(Any, generation_config),
+                store=False,
+                timeout=float(self._timeout_seconds),
+            )
+        except _TIMEOUT_EXCEPTIONS as exc:
+            logger.warning("Gemini Interactions request timed out (%s)", type(exc).__name__)
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_timeout",
+                status_code=504,
+                failure_category="timeout",
+            ) from exc
+        except InteractionsRateLimitError as exc:
+            logger.warning(
+                "Gemini Interactions rate/quota limit exceeded (status=%s)",
+                getattr(exc, "status_code", 429),
+            )
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_rate_limited",
+                status_code=503,
+                failure_category="rate_limit",
+            ) from exc
+        except (InteractionsAuthError, InteractionsPermissionError) as exc:
+            logger.warning(
+                "Gemini Interactions authentication failed (status=%s)",
+                getattr(exc, "status_code", "auth"),
+            )
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_auth_error",
+                status_code=503,
+                failure_category="authentication",
+            ) from exc
+        except InteractionsStatusError as exc:
+            status_code = getattr(exc, "status_code", None)
+            category = "rate_limit" if status_code == 429 else "api_status_error"
+            logger.warning("Gemini Interactions status error (status=%s)", status_code)
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_rate_limited" if status_code == 429 else "provider_unavailable",
+                status_code=503,
+                failure_category=category,
+            ) from exc
+        except genai_errors.APIError as exc:
+            status_code = getattr(exc, "code", None)
+            logger.warning("Gemini APIError (code=%s)", status_code)
+            if status_code == 429:
+                raise AIProviderError(
+                    DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                    code="provider_rate_limited",
+                    status_code=503,
+                    failure_category="rate_limit",
+                ) from exc
+            if status_code in (401, 403):
+                raise AIProviderError(
+                    DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                    code="provider_auth_error",
+                    status_code=503,
+                    failure_category="authentication",
+                ) from exc
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_unavailable",
+                status_code=503,
+                failure_category="api_error",
+            ) from exc
+        except _HTTP_EXCEPTIONS as exc:
+            logger.warning(
+                "Gemini Interactions transport/API failure (%s)", type(exc).__name__
+            )
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_unavailable",
+                status_code=503,
+                failure_category="connection_error",
+            ) from exc
+        except Exception as exc:
+            logger.warning(
+                "Unexpected Gemini Interactions client error (%s)", type(exc).__name__
+            )
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_unavailable",
+                status_code=503,
+                failure_category="unexpected_provider_error",
+            ) from exc
+
+        duration_ms = max(0, int((time.monotonic() - started_monotonic) * 1000))
+        interaction_status = getattr(interaction, "status", None)
+        if interaction_status in FAILED_INTERACTION_STATUSES:
+            logger.warning(
+                "Gemini interaction ended with non-completed status=%s",
+                interaction_status,
+            )
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_unavailable",
+                status_code=503,
+                failure_category=f"interaction_{interaction_status}",
+            )
+
+        raw_text = _extract_interaction_text(interaction)
+        if not raw_text:
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_invalid_response",
+                status_code=502,
+                failure_category="empty_response",
+            )
+
+        try:
+            validated_output = QuestionExplanationAIOutput.model_validate_json(raw_text)
+        except (ValidationError, json.JSONDecodeError, ValueError) as exc:
+            logger.warning("Gemini response failed structured output validation")
+            raise AIProviderError(
+                DEFAULT_PROVIDER_UNAVAILABLE_MSG,
+                code="provider_invalid_response",
+                status_code=502,
+                failure_category="malformed_output",
+            ) from exc
+
+        usage = getattr(interaction, "usage", None)
+        raw_id = getattr(interaction, "id", None)
+        return AIProviderResult(
+            output=validated_output,
+            provider=self.provider_name,
+            model=getattr(interaction, "model", None) or self._model,
+            provider_request_id=raw_id if isinstance(raw_id, str) and raw_id else None,
+            input_tokens=_to_optional_int(getattr(usage, "total_input_tokens", None)),
+            output_tokens=_to_optional_int(getattr(usage, "total_output_tokens", None)),
+            thought_tokens=_to_optional_int(getattr(usage, "total_thought_tokens", None)),
+            total_tokens=_to_optional_int(getattr(usage, "total_tokens", None)),
+            duration_ms=duration_ms,
+        )

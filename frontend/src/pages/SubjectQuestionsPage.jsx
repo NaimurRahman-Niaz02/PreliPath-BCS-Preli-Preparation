@@ -7,11 +7,14 @@ import PracticePagination from '../components/practice/PracticePagination'
 import PracticeQuestionCard from '../components/practice/PracticeQuestionCard'
 import QuestionNumberSearch from '../components/practice/QuestionNumberSearch'
 import ResumeReadingBanner from '../components/practice/ResumeReadingBanner'
+import { useAuth } from '../hooks/useAuth'
+import { generateQuestionExplanation } from '../services/api/aiService'
 import {
   checkPracticeQuestion,
   getSubjectQuestions,
   revealPracticeQuestionAnswer,
 } from '../services/api/practiceService'
+import { AI_MESSAGES, mapAIExplanationError } from '../utils/aiErrorFormat'
 import {
   parsePositiveQuestionNumber,
   toBanglaDigits,
@@ -32,6 +35,7 @@ const FONT_OPTIONS = [
 export default function SubjectQuestionsPage() {
   const { subjectSlug } = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
+  const { isAuthenticated } = useAuth()
 
   const rawPageParam = Number.parseInt(searchParams.get('page') || '1', 10)
   const currentPage = Number.isInteger(rawPageParam) && rawPageParam >= 1 ? rawPageParam : 1
@@ -60,6 +64,9 @@ export default function SubjectQuestionsPage() {
   const [expandedAnswers, setExpandedAnswers] = useState({})
   const [revealingByQuestion, setRevealingByQuestion] = useState({})
   const [cardErrors, setCardErrors] = useState({})
+  const [checkedOptionByQuestion, setCheckedOptionByQuestion] = useState({})
+  const [aiStateByQuestion, setAiStateByQuestion] = useState({})
+  const aiInFlightRef = useRef(new Set())
 
   const scrollAndHighlightQuestion = useCallback((questionNumber) => {
     if (!questionNumber) return
@@ -94,6 +101,9 @@ export default function SubjectQuestionsPage() {
     setRevealedAnswers({})
     setExpandedAnswers({})
     setCardErrors({})
+    setCheckedOptionByQuestion({})
+    setAiStateByQuestion({})
+    aiInFlightRef.current.clear()
     setSavedPosition(getReadingPosition(subjectSlug))
   }, [subjectSlug])
 
@@ -227,6 +237,18 @@ export default function SubjectQuestionsPage() {
           [selectedOption]: result.is_correct ? 'correct' : 'incorrect',
         },
       }))
+      setCheckedOptionByQuestion((prev) => ({
+        ...prev,
+        [questionId]: selectedOption,
+      }))
+      setAiStateByQuestion((prev) => {
+        if (!prev[questionId] || prev[questionId].selectedOption === selectedOption) {
+          return prev
+        }
+        const next = { ...prev }
+        delete next[questionId]
+        return next
+      })
       if (pagination) {
         const updatedPos = saveReadingPosition(subjectSlug, {
           page: pagination.page,
@@ -292,6 +314,86 @@ export default function SubjectQuestionsPage() {
   const handleFontChange = (nextSize) => {
     const saved = saveReadingFontSize(nextSize)
     setFontSize(saved)
+  }
+
+  const handleRequestAI = async (questionId) => {
+    const selectedAnswer = checkedOptionByQuestion[questionId]
+    if (!selectedAnswer || aiInFlightRef.current.has(questionId)) {
+      return
+    }
+
+    if (!isAuthenticated) {
+      setAiStateByQuestion((prev) => ({
+        ...prev,
+        [questionId]: {
+          status: 'login_required',
+          data: null,
+          errorMessage: AI_MESSAGES.login,
+          expanded: true,
+          selectedOption: selectedAnswer,
+        },
+      }))
+      return
+    }
+
+    aiInFlightRef.current.add(questionId)
+    setAiStateByQuestion((prev) => ({
+      ...prev,
+      [questionId]: {
+        status: 'loading',
+        data: null,
+        errorMessage: '',
+        expanded: true,
+        selectedOption: selectedAnswer,
+      },
+    }))
+
+    try {
+      const response = await generateQuestionExplanation({
+        source: 'practice',
+        question_id: questionId,
+        selected_answer: selectedAnswer,
+        language: 'bn',
+      })
+      setAiStateByQuestion((prev) => ({
+        ...prev,
+        [questionId]: {
+          status: 'success',
+          data: response,
+          errorMessage: '',
+          expanded: true,
+          selectedOption: selectedAnswer,
+        },
+      }))
+    } catch (error) {
+      const mapped = mapAIExplanationError(error)
+      setAiStateByQuestion((prev) => ({
+        ...prev,
+        [questionId]: {
+          status: mapped.status,
+          data: null,
+          errorMessage: mapped.message,
+          expanded: true,
+          selectedOption: selectedAnswer,
+        },
+      }))
+    } finally {
+      aiInFlightRef.current.delete(questionId)
+    }
+  }
+
+  const handleToggleAI = (questionId) => {
+    setAiStateByQuestion((prev) => {
+      const current = prev[questionId]
+      if (!current) return prev
+      return {
+        ...prev,
+        [questionId]: {
+          ...current,
+          expanded: current.expanded === false,
+        },
+      }
+    })
   }
 
   const showResumeBanner = Boolean(
@@ -431,8 +533,12 @@ export default function SubjectQuestionsPage() {
                   isHighlighted={highlightedNumber === question.question_number}
                   cardError={cardErrors[question.id] || ''}
                   fontSize={fontSize}
+                  checkedOption={checkedOptionByQuestion[question.id] || null}
+                  aiState={aiStateByQuestion[question.id] || null}
                   onCheckOption={handleCheckOption}
                   onToggleAnswer={handleToggleAnswer}
+                  onRequestAI={handleRequestAI}
+                  onToggleAI={handleToggleAI}
                 />
               ))}
             </div>

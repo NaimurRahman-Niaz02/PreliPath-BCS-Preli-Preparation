@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { AlertCircle, ArrowLeft, ArrowRight, RefreshCw } from 'lucide-react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import PublicLayout from '../components/layout/PublicLayout'
@@ -6,12 +6,14 @@ import MistakeVaultAnswerFeedback from '../components/mistake-vault/MistakeVault
 import MistakeVaultRetryQuestion from '../components/mistake-vault/MistakeVaultRetryQuestion'
 import MistakeVaultReviewHistory from '../components/mistake-vault/MistakeVaultReviewHistory'
 import { useAuth } from '../hooks/useAuth'
+import { generateQuestionExplanation } from '../services/api/aiService'
 import {
   getMistakeVaultItemDetail,
   getMistakeVaultReviews,
   submitMistakeVaultReview,
   updateMistakeVaultStatus,
 } from '../services/api/mistakeVaultService'
+import { mapAIExplanationError } from '../utils/aiErrorFormat'
 import { toBanglaDigits } from '../utils/examFormat'
 import {
   clearPendingRetryAttempt,
@@ -48,6 +50,13 @@ export default function MistakeVaultItemPage() {
   const [isRestoring, setIsRestoring] = useState(false)
   const [pageError, setPageError] = useState('')
   const [submitError, setSubmitError] = useState('')
+  const [aiState, setAiState] = useState({
+    status: 'idle',
+    data: null,
+    errorMessage: '',
+    expanded: true,
+  })
+  const aiInFlightRef = useRef(false)
 
   const buildQueueItemUrl = useCallback(
     (targetId) => {
@@ -68,6 +77,8 @@ export default function MistakeVaultItemPage() {
     setSubmitError('')
     setReviewsLoadError('')
     setFeedback(null)
+    setAiState({ status: 'idle', data: null, errorMessage: '', expanded: true })
+    aiInFlightRef.current = false
 
     const pending = getPendingRetryAttempt(userId, itemId)
     if (pending) {
@@ -231,6 +242,53 @@ export default function MistakeVaultItemPage() {
     setSelectedOption(null)
     setFeedback(null)
     setSubmitError('')
+    setAiState({ status: 'idle', data: null, errorMessage: '', expanded: true })
+    aiInFlightRef.current = false
+  }
+
+  const handleRequestMistakeVaultAI = async () => {
+    if (!item?.id || !feedback?.review_id || aiInFlightRef.current) {
+      return
+    }
+    aiInFlightRef.current = true
+    setAiState({
+      status: 'loading',
+      data: null,
+      errorMessage: '',
+      expanded: true,
+    })
+
+    try {
+      const response = await generateQuestionExplanation({
+        source: 'mistake_vault',
+        vault_item_id: item.id,
+        review_id: feedback.review_id,
+        language: 'bn',
+      })
+      setAiState({
+        status: 'success',
+        data: response,
+        errorMessage: '',
+        expanded: true,
+      })
+    } catch (error) {
+      const mapped = mapAIExplanationError(error)
+      setAiState({
+        status: mapped.status,
+        data: null,
+        errorMessage: mapped.message,
+        expanded: true,
+      })
+    } finally {
+      aiInFlightRef.current = false
+    }
+  }
+
+  const handleToggleMistakeVaultAI = () => {
+    setAiState((prev) => ({
+      ...prev,
+      expanded: prev.expanded === false,
+    }))
   }
 
   const prevQueueId = queue?.prev_item_id || null
@@ -299,6 +357,9 @@ export default function MistakeVaultItemPage() {
               feedback={feedback}
               questionIsActive={item.question_is_active}
               onStartAnotherRetry={handleStartAnotherRetry}
+              aiState={aiState}
+              onRequestAI={handleRequestMistakeVaultAI}
+              onToggleAI={handleToggleMistakeVaultAI}
             />
 
             {isQueueMode && queue ? (

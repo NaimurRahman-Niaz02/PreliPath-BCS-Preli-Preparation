@@ -1,0 +1,68 @@
+"""Abstract provider interface, request/response contracts, and provider errors."""
+
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+from app.schemas.ai import QuestionExplanationAIOutput
+
+
+class AIProviderError(Exception):
+    """Sanitized provider exception safe to map into API responses and logs."""
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        code: str = "provider_unavailable",
+        status_code: int = 503,
+        failure_category: str = "provider_error",
+    ) -> None:
+        super().__init__(message)
+        self.message = message
+        self.code = code
+        self.status_code = status_code
+        self.failure_category = failure_category
+
+
+@dataclass(frozen=True)
+class AIProviderRequest:
+    """Provider-agnostic question explanation generation request."""
+
+    system_instruction: str
+    prompt: str
+    language: str
+    prompt_version: str
+    context_summary: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class AIProviderResult:
+    """Validated provider output paired with non-sensitive execution telemetry."""
+
+    output: QuestionExplanationAIOutput
+    provider: str
+    model: str
+    provider_request_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    thought_tokens: int | None = None
+    total_tokens: int | None = None
+    duration_ms: int = 0
+
+
+class QuestionExplainerProvider(Protocol):
+    """Interface implemented by all AI question explanation providers."""
+
+    @property
+    def provider_name(self) -> str:
+        """Identifier stored in AIInteraction.provider ('gemini' or 'mock')."""
+
+    @property
+    def model_name(self) -> str:
+        """Configured model identifier stored in AIInteraction.model."""
+
+    def generate_question_explanation(
+        self,
+        request: AIProviderRequest,
+    ) -> AIProviderResult:
+        """Generate and return a schema-validated explanation result."""

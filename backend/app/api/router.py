@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.routes.admin import router as admin_router
+from app.api.routes.ai import router as ai_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.exam_attempts import router as exam_attempts_router
 from app.api.routes.exams import router as exams_router
@@ -21,3 +22,4 @@ api_router.include_router(practice_router)
 api_router.include_router(exams_router)
 api_router.include_router(exam_attempts_router)
 api_router.include_router(mistake_vault_router)
+api_router.include_router(ai_router)
