@@ -1,5 +1,19 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import AccountPage from './pages/AccountPage'
+import AdminAIUsagePage from './pages/admin/AdminAIUsagePage'
+import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
+import AdminExamDetailsPage from './pages/admin/AdminExamDetailsPage'
+import AdminExamsPage from './pages/admin/AdminExamsPage'
+import AdminImportsPage from './pages/admin/AdminImportsPage'
+import AdminOverviewPage from './pages/admin/AdminOverviewPage'
+import AdminQuestionBankPage from './pages/admin/AdminQuestionBankPage'
+import AdminQuestionsPage from './pages/admin/AdminQuestionsPage'
+import AdminSettingsPage from './pages/admin/AdminSettingsPage'
+import AdminSubjectsPage from './pages/admin/AdminSubjectsPage'
+import AdminSubscriptionsPage from './pages/admin/AdminSubscriptionsPage'
+import AdminTopicsPage from './pages/admin/AdminTopicsPage'
+import AdminUserDetailsPage from './pages/admin/AdminUserDetailsPage'
+import AdminUsersPage from './pages/admin/AdminUsersPage'
 import AdminPage from './pages/AdminPage'
 import AIAnalysisPage from './pages/AIAnalysisPage'
 import AIStudyPlanPage from './pages/AIStudyPlanPage'
@@ -169,6 +183,118 @@ export default function App() {
         />
         <Route
           path="/admin"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminOverviewPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/users"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminUsersPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/users/:userId"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminUserDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/question-bank"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminQuestionBankPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/question-bank/subjects"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminSubjectsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/question-bank/topics"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminTopicsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/question-bank/questions"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminQuestionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/question-bank/imports"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminImportsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/exams"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminExamsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/exams/:examId"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminExamDetailsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/subscriptions"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminSubscriptionsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/ai-usage"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminAIUsagePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/settings"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminSettingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/audit-logs"
+          element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminAuditLogsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/legacy"
           element={
             <ProtectedRoute allowedRoles={['admin']}>
               <AdminPage />
