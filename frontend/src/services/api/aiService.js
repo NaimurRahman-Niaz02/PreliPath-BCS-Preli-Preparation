@@ -1,6 +1,6 @@
 import { apiClient } from './apiClient.js'
 
-const DEFAULT_AI_TIMEOUT_MS = 35000
+const DEFAULT_AI_TIMEOUT_MS = 65000
 const DEFAULT_WEAKNESS_TIMEOUT_MS = 95000
 
 export function generateQuestionExplanation(payload, options = {}) {

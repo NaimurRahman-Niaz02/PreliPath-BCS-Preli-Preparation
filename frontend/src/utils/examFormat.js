@@ -196,10 +196,7 @@ export function formatMarksRule(examMode) {
 
 export function buildExamDetailsPath(examOrOccurrence) {
   if (!examOrOccurrence?.slug) return '/exams'
-  if (
-    examOrOccurrence.availability_type === 'daily_scheduled' &&
-    examOrOccurrence.occurrence_date
-  ) {
+  if (examOrOccurrence.occurrence_date) {
     return `/exams/${examOrOccurrence.slug}?date=${encodeURIComponent(
       examOrOccurrence.occurrence_date
     )}`

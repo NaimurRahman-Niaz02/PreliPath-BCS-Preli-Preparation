@@ -24,20 +24,6 @@ export default function MistakeVaultStats({ overview, isLoading = false }) {
       icon: Archive,
       accentClass: 'bg-app-bg text-app-muted',
     },
-    {
-      key: 'wrong',
-      label: 'মোট ভুল',
-      value: overview ? `${toBanglaDigits(overview.total_wrong_count)} বার` : '—',
-      icon: XCircle,
-      accentClass: 'bg-red-50 text-app-error',
-    },
-    {
-      key: 'skipped',
-      label: 'মোট বাদ পড়েছে',
-      value: overview ? `${toBanglaDigits(overview.total_skipped_count)} বার` : '—',
-      icon: HelpCircle,
-      accentClass: 'bg-brand-cream text-brand-maroon',
-    },
   ]
 
   return (
@@ -45,10 +31,10 @@ export default function MistakeVaultStats({ overview, isLoading = false }) {
       aria-label="ভুলের খাতার পরিসংখ্যান"
       className="rounded-xl border border-app-border bg-app-surface p-3.5 sm:p-4"
     >
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {cells.map((cell, index) => {
           const Icon = cell.icon
-          const spanClass = index === 4 ? 'col-span-2 sm:col-span-1' : ''
+          const spanClass = index === 2 ? 'col-span-2 sm:col-span-1' : ''
           return (
             <div
               key={cell.key}

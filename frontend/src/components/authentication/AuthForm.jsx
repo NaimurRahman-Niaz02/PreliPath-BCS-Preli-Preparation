@@ -1,3 +1,4 @@
+import { Children } from 'react'
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react'
 
 const ALERT_STYLES = {
@@ -16,7 +17,8 @@ const ALERT_STYLES = {
 }
 
 export function AuthAlert({ variant = 'error', title = null, message, children = null }) {
-  if (!message && !children) {
+  const hasChildren = Children.toArray(children).length > 0
+  if (!title && !message && !hasChildren) {
     return null
   }
   const style = ALERT_STYLES[variant] || ALERT_STYLES.error

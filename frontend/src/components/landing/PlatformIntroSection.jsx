@@ -11,7 +11,7 @@ export default function PlatformIntroSection() {
   return (
     <section className="bg-brand-forest py-12 text-white sm:py-14">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="max-w-2xl">
+        <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-2xl font-bold text-white sm:text-3xl">
             আপনার বিসিএস প্রস্তুতির একটি নির্ভরযোগ্য সঙ্গী
           </h2>
@@ -28,15 +28,17 @@ export default function PlatformIntroSection() {
                 key={id}
                 className="rounded-xl border border-white/15 bg-app-surface p-5 text-app-text"
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-start gap-3">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-sage/15 text-brand-forest">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </div>
-                  <h3 className="text-base font-bold text-app-text">{title}</h3>
+                  <div className="text-left">
+                    <h3 className="text-base font-bold text-app-text">{title}</h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-app-muted">
+                      {description}
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-3 text-sm leading-relaxed text-app-muted">
-                  {description}
-                </p>
               </article>
             )
           })}

@@ -1,6 +1,6 @@
 import { CheckCircle2, ChevronDown, ChevronUp, Eye, Loader2, XCircle } from 'lucide-react'
 import { getBengaliOptionLabel, toBanglaDigits } from '../../utils/practiceFormat'
-import AIExplanationPanel from '../ai/AIExplanationPanel'
+import AIExplanationPanel, { AIExplanationTriggerButton } from '../ai/AIExplanationPanel'
 
 const FONT_SIZE_CLASSES = {
   compact: {
@@ -137,7 +137,7 @@ export default function PracticeQuestionCard({
           type="button"
           onClick={() => onToggleAnswer(question.id, question.question_number)}
           disabled={isRevealingAnswer}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-forest/25 bg-brand-forest/5 px-3 py-1.5 text-xs font-semibold text-brand-forest transition-colors hover:bg-brand-forest hover:text-white disabled:opacity-60 sm:text-sm"
+          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-brand-forest/25 bg-brand-forest/5 px-3 py-1.5 text-xs font-semibold text-brand-forest transition-colors hover:bg-brand-forest hover:text-white disabled:opacity-60 sm:text-sm"
         >
           {isRevealingAnswer ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -152,12 +152,13 @@ export default function PracticeQuestionCard({
           )}
         </button>
 
-        {Object.values(optionStatuses).includes('correct') ? (
-          <span className="text-xs font-semibold text-brand-forest">সঠিক উত্তর নির্বাচিত</span>
-        ) : Object.values(optionStatuses).includes('incorrect') ? (
-          <span className="text-xs font-medium text-app-error">
-            ভুল উত্তর — আবার চেষ্টা করুন অথবা উত্তর দেখুন
-          </span>
+        {checkedOption && onRequestAI ? (
+          <AIExplanationTriggerButton
+            buttonLabel="AI দিয়ে বুঝুন"
+            state={aiState}
+            onRequest={() => onRequestAI(question.id)}
+            onToggleExpand={() => onToggleAI && onToggleAI(question.id)}
+          />
         ) : null}
       </div>
 
@@ -183,6 +184,7 @@ export default function PracticeQuestionCard({
         onRequest={() => onRequestAI && onRequestAI(question.id)}
         onToggleExpand={() => onToggleAI && onToggleAI(question.id)}
         compact
+        showTrigger={false}
       />
     </article>
   )

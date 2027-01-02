@@ -33,6 +33,7 @@ from app.services.exams import (
     finalize_expired_attempts,
     get_exam_attempt_result,
     get_exam_details,
+    list_past_exams,
     list_user_exam_history,
     prepare_exam_paper,
     start_or_resume_exam_attempt,
@@ -265,17 +266,62 @@ def test_exam_start_eligibility_schedule_windows_and_entitlements(
         )
     assert dup_daily_exc.value.code == "daily_occurrence_already_attempted"
 
-    # Past closing time -> rejected
+    # Past recurring daily date with a frozen dated paper moves into Past Exams and allows practice by everyone!
     after_close_utc = before_utc.replace(hour=15, minute=35)
+    past_listing = list_past_exams(db_session, q="Daily Quick Commute", now_utc=after_close_utc)
+    assert any(item["occurrence_date"] == target_date.isoformat() for item in past_listing["exams"])
+
+    # Past date WITHOUT a frozen dated paper must NOT move into Past Exams or start
+    no_paper_past_date = (target_date - timedelta(days=5)).isoformat()
+    assert not any(
+        item["occurrence_date"] == no_paper_past_date for item in past_listing["exams"]
+    )
     with pytest.raises(ExamDomainError) as closed_exc:
         start_or_resume_exam_attempt(
             db_session,
             student,
             "daily-quick-commute",
-            occurrence_date_str=target_date.isoformat(),
+            occurrence_date_str=no_paper_past_date,
             now_utc=after_close_utc,
         )
     assert closed_exc.value.code == "occurrence_expired"
+
+    # Original participant can practice ended daily exam -> replaces previous stored result cleanly
+    practice_retry = start_or_resume_exam_attempt(
+        db_session,
+        student,
+        "daily-quick-commute",
+        occurrence_date_str=target_date.isoformat(),
+        now_utc=after_close_utc,
+    )
+    retry_id = practice_retry["attempt"]["attempt_id"]
+    assert retry_id != daily_attempt_meta["attempt_id"]
+    submit_exam_attempt(
+        db_session,
+        student,
+        retry_id,
+        now_utc=after_close_utc + timedelta(minutes=2),
+    )
+    student_history = list_user_exam_history(db_session, student, now_utc=after_close_utc + timedelta(minutes=2))
+    assert student_history["pagination"]["total_items"] == 1
+    assert student_history["items"][0]["attempt_id"] == retry_id
+
+    # Non-participant student can also practice the ended daily exam
+    missed_student, _ = _create_verified_student(db_session, "missed-student@example.com")
+    missed_practice = start_or_resume_exam_attempt(
+        db_session,
+        missed_student,
+        "daily-quick-commute",
+        occurrence_date_str=target_date.isoformat(),
+        now_utc=after_close_utc,
+    )
+    assert missed_practice["attempt"]["actual_question_count"] == 50
+    submit_exam_attempt(
+        db_session,
+        missed_student,
+        missed_practice["attempt"]["attempt_id"],
+        now_utc=after_close_utc + timedelta(minutes=3),
+    )
 
     # 5. Subscription entitlement enforcement (`disabled` & `limited`)
     free_plan = db_session.scalar(
@@ -582,16 +628,17 @@ def test_timer_expiration_auto_submit_and_history_isolation(
     )
     db_session.commit()
 
-    # Archive the exam catalogue item -> historical results & history remain accessible
+    # Archive the exam catalogue item -> latest stored result remains accessible and retake_allowed becomes False
     full_mock.status = "archived"
     db_session.flush()
 
-    archived_result = get_exam_attempt_result(db_session, user, attempt_id)
+    archived_result = get_exam_attempt_result(db_session, user, attempt2_id)
     assert archived_result["retake_allowed"] is False
 
+    # Retaking replaces the student's previous stored result cleanly -> history keeps only the latest attempt
     history = list_user_exam_history(db_session, user)
-    assert history["pagination"]["total_items"] == 2
-    assert [row["attempt_id"] for row in history["items"]] == [attempt2_id, attempt_id]
+    assert history["pagination"]["total_items"] == 1
+    assert [row["attempt_id"] for row in history["items"]] == [attempt2_id]
     assert list_user_exam_history(db_session, other_user)["pagination"]["total_items"] == 0
 
     # Mistake Vault collection check: items collected from unanswered/incorrect exam results, zero review rows written

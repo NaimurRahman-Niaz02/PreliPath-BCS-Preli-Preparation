@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import PublicLayout from '../components/layout/PublicLayout'
 import PlansSection from '../components/subscription/PlansSection'
 import { useAuth } from '../hooks/useAuth'
@@ -81,6 +81,9 @@ export default function PlansPage() {
       navigate('/register')
       return
     }
+    if (subscriptionStatus?.is_pro) {
+      return
+    }
     const billingCycle = action === 'yearly' ? 'yearly' : 'monthly'
     if (!isAuthenticated) {
       navigate(`/checkout?billing=${billingCycle}`)
@@ -107,22 +110,14 @@ export default function PlansPage() {
       externalSubscriptionStatus={subscriptionStatus}
       externalLoadingSubscription={isLoadingSubscription}
     >
-      <main className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6 sm:py-12">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h1 className="text-2xl font-bold text-app-text sm:text-3xl">
-              প্ল্যান ও সাবস্ক্রিপশন বিস্তারিত
-            </h1>
-            <p className="mt-1 text-sm text-app-muted">
-              Free এবং Pro প্ল্যানের শর্তাবলি, বিলিং সময়কাল এবং সিমুলেটেড চেকআউটের বিস্তারিত তথ্য।
-            </p>
-          </div>
-          <Link
-            to="/"
-            className="inline-flex min-h-[40px] items-center rounded-xl border border-app-border bg-app-surface px-4 py-2 text-xs font-semibold text-app-text transition hover:bg-app-bg sm:text-sm"
-          >
-            হোমে ফিরে যান
-          </Link>
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="mx-auto max-w-2xl text-center">
+          <h1 className="text-2xl font-bold text-app-text sm:text-3xl">
+            প্ল্যান ও সাবস্ক্রিপশন বিস্তারিত
+          </h1>
+          <p className="mt-1.5 text-sm text-app-muted">
+            সব নিবন্ধিত অ্যাকাউন্ট স্বয়ংক্রিয়ভাবে ফ্রি প্ল্যান পায়। পূর্ণাঙ্গ AI বিশ্লেষণ, স্টাডি প্ল্যান ও প্রিমিয়াম প্রস্তুতির জন্য প্রো প্ল্যান বেছে নিন।
+          </p>
         </div>
 
         {checkoutError && (
@@ -138,6 +133,7 @@ export default function PlansPage() {
           onSelectPro={handleSelectPro}
           isAuthenticated={isAuthenticated}
           isPro={Boolean(subscriptionStatus?.is_pro)}
+          subscriptionEndsAt={subscriptionStatus?.subscription?.ends_at || null}
           isLoading={isLoadingPlans}
           isCreatingCheckout={isCreatingCheckout}
           errorMessage={plansError}

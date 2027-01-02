@@ -1,4 +1,4 @@
-import { ArrowRight, Calendar, Clock, FileCheck2, HelpCircle, Layers } from 'lucide-react'
+import { ArrowRight, Calendar, FileCheck2, HelpCircle } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import {
   buildExamDetailsPath,
@@ -7,11 +7,13 @@ import {
   toBanglaDigits,
 } from '../../utils/examFormat'
 import ExamCountdown from './ExamCountdown'
-import ExamStatusBadge from './ExamStatusBadge'
 
 export default function ExamCard({ exam, serverOffsetMs = 0, returnTo = '/exams' }) {
-  const isDaily = exam.availability_type === 'daily_scheduled'
   const mode = exam.exam_mode || {}
+  const isQuickCommute =
+    mode.code === 'quick_commute' || exam.availability_type === 'daily_scheduled'
+  const isPastCard = Boolean(exam.is_past_practice || exam.occurrence_status === 'past')
+  const hasScheduleWindow = Boolean(!isPastCard && exam.starts_at_utc && exam.ends_at_utc)
   const detailsUrl = buildExamDetailsPath(exam)
 
   return (
@@ -19,43 +21,17 @@ export default function ExamCard({ exam, serverOffsetMs = 0, returnTo = '/exams'
       to={detailsUrl}
       state={{ from: returnTo }}
       className={`group flex h-full flex-col justify-between rounded-xl border bg-app-surface p-4 transition-all active:scale-[0.99] ${
-        isDaily
+        isQuickCommute
           ? 'border-brand-maroon/25 hover:border-brand-maroon/60 hover:bg-brand-cream/15'
           : 'border-brand-forest/25 hover:border-brand-sage hover:bg-brand-sage/5'
       }`}
     >
       <div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span
-            className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-semibold ${
-              isDaily
-                ? 'bg-brand-maroon/10 text-brand-maroon'
-                : 'bg-brand-forest/10 text-brand-forest'
-            }`}
-          >
-            {isDaily ? (
-              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            ) : (
-              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            )}
-            <span>{mode.name_bn || mode.name || (isDaily ? 'কুইক কমিউট' : 'ফুল মক')}</span>
-          </span>
-
-          <ExamStatusBadge
-            occurrenceStatus={exam.occurrence_status}
-            statusLabel={exam.occurrence_status_bn}
-            availabilityType={exam.availability_type}
-          />
-        </div>
-
-        <h3 className="mt-3 text-base font-bold leading-snug text-app-text group-hover:text-brand-forest sm:text-lg">
+        <h3 className="text-base font-bold leading-snug text-app-text group-hover:text-brand-forest sm:text-lg">
           {exam.title_bn || exam.title}
         </h3>
-        {exam.title_bn && exam.title && exam.title !== exam.title_bn ? (
-          <p className="mt-0.5 text-xs text-app-muted">{exam.title}</p>
-        ) : null}
 
-        {isDaily ? (
+        {hasScheduleWindow ? (
           <div className="mt-3 space-y-1.5 rounded-lg border border-app-border/80 bg-app-bg/70 p-2.5 text-xs text-app-text">
             <div className="flex items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-app-muted">
@@ -80,10 +56,19 @@ export default function ExamCard({ exam, serverOffsetMs = 0, returnTo = '/exams'
           </div>
         ) : (
           <div className="mt-3 space-y-1.5 rounded-lg border border-app-border/80 bg-app-bg/70 p-2.5 text-xs text-app-text">
-            <p className="font-semibold text-brand-forest">
-              {exam.availability_label_bn || 'যেকোনো সময় অংশগ্রহণ করা যাবে।'}
-            </p>
-            {exam.published_at ? (
+            {exam.occurrence_date ? (
+              <div className="flex items-center justify-between gap-2 text-app-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <Calendar className="h-3.5 w-3.5 text-brand-forest" aria-hidden="true" />
+                  <span>{formatDhakaDate(exam.occurrence_date, exam.timezone)}</span>
+                </span>
+                {exam.start_time_local ? (
+                  <span className="font-medium text-app-text">
+                    {formatLocalTimeBangla(exam.start_time_local)}
+                  </span>
+                ) : null}
+              </div>
+            ) : exam.published_at ? (
               <p className="inline-flex items-center gap-1.5 text-app-muted">
                 <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>প্রকাশিত: {formatDhakaDate(exam.published_at)}</span>
@@ -106,7 +91,7 @@ export default function ExamCard({ exam, serverOffsetMs = 0, returnTo = '/exams'
         </div>
 
         <span className="inline-flex items-center gap-1 font-semibold text-brand-maroon group-hover:translate-x-0.5 transition-transform">
-          <span>বিস্তারিত</span>
+          <span>{isPastCard ? 'অনুশীলন করুন' : 'বিস্তারিত'}</span>
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </span>
       </div>

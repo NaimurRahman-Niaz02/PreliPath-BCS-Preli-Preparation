@@ -140,6 +140,25 @@ def _finalize_attempt_locked(
     attempt.passed = passed
     attempt.submission_type = submission_type
     attempt.submitted_at = _ensure_utc(submitted_at)
+
+    # Practicing an exam replaces the student's previous stored result for that exam/date.
+    if attempt.exam_id is not None:
+        prev_stmt = select(ExamAttempt).where(
+            ExamAttempt.user_id == attempt.user_id,
+            ExamAttempt.exam_id == attempt.exam_id,
+            ExamAttempt.id != attempt.id,
+            ExamAttempt.status.in_(FINAL_STATUSES),
+        )
+        if attempt.occurrence_date is not None:
+            prev_stmt = prev_stmt.where(
+                ExamAttempt.occurrence_date == attempt.occurrence_date
+            )
+        else:
+            prev_stmt = prev_stmt.where(ExamAttempt.occurrence_date.is_(None))
+        for prev_attempt in db.scalars(prev_stmt).all():
+            prev_attempt.status = "cancelled"
+        db.flush()
+
     attempt.status = "submitted" if submission_type == "manual" else "auto_submitted"
 
     from app.services.learning.mistake_vault_service import (
@@ -429,8 +448,9 @@ def start_or_resume_exam_attempt(
 
     target_occ_date: date | None = None
     scheduled_end_utc: datetime | None = None
+    is_past_practice = False
 
-    if exam.availability_type == "daily_scheduled":
+    if exam.scheduled_start_at is not None or exam.availability_type == "daily_scheduled":
         if exam.scheduled_start_at is not None:
             occ = build_fixed_scheduled_occurrence(exam, now_utc=current_utc)
             if occurrence_date_str and occurrence_date_str.strip() != occ["occurrence_date"]:
@@ -471,6 +491,8 @@ def start_or_resume_exam_attempt(
                 occurrence_date_str,
                 serialized_mode=serialized_mode,
                 now_utc=current_utc,
+                allow_past_with_paper=True,
+                db=db,
             )
         starts_at_utc = _ensure_utc(occ["starts_at_utc"])
         ends_at_utc = _ensure_utc(occ["ends_at_utc"])
@@ -480,14 +502,10 @@ def start_or_resume_exam_attempt(
                 code="exam_not_started_yet",
                 status_code=403,
             )
-        if current_utc >= ends_at_utc:
-            raise ExamDomainError(
-                "নির্ধারিত পরীক্ষার সময় ইতিমধ্যেই শেষ হয়ে গেছে।",
-                code="exam_window_closed",
-                status_code=403,
-            )
         target_occ_date = date.fromisoformat(str(occ["occurrence_date"]))
-        scheduled_end_utc = ends_at_utc
+        is_past_practice = current_utc >= ends_at_utc
+        if not is_past_practice:
+            scheduled_end_utc = ends_at_utc
 
     # Check existing in-progress attempt for this user
     active_attempt = db.scalar(
@@ -518,8 +536,8 @@ def start_or_resume_exam_attempt(
             },
         )
 
-    # Enforce 1 attempt per daily occurrence
-    if exam.availability_type == "daily_scheduled" and target_occ_date is not None:
+    # Enforce 1 live attempt during an active scheduled window; past exams are open to practice.
+    if not is_past_practice and target_occ_date is not None:
         existing_daily = db.scalar(
             select(ExamAttempt).where(
                 ExamAttempt.user_id == user.id,
@@ -1060,11 +1078,30 @@ def get_exam_attempt_result(
         ),
     )
 
-    retake_allowed = bool(
-        attempt.exam is not None
-        and attempt.exam.status == "published"
-        and attempt.exam.availability_type == "on_demand"
-    )
+    retake_allowed = False
+    if attempt.exam is not None and attempt.exam.status == "published":
+        if attempt.exam.scheduled_start_at is not None:
+            occ_info = build_fixed_scheduled_occurrence(
+                attempt.exam, now_utc=current_utc
+            )
+            retake_allowed = bool(occ_info["is_past_practice"])
+        elif attempt.exam.availability_type == "on_demand":
+            retake_allowed = True
+        elif attempt.occurrence_date is not None:
+            from app.services.exams.exam_paper import has_dated_frozen_paper
+
+            if has_dated_frozen_paper(db, attempt.exam.id, attempt.occurrence_date):
+                config = get_daily_schedule_config(db)
+                occ = resolve_daily_occurrence_for_date(
+                    attempt.exam,
+                    config,
+                    attempt.occurrence_date.isoformat(),
+                    serialized_mode=_serialize_exam_mode_summary(attempt),
+                    now_utc=current_utc,
+                    allow_past_with_paper=True,
+                    db=db,
+                )
+                retake_allowed = bool(occ.get("is_past_practice"))
 
     return {
         "attempt_id": attempt.id,
@@ -1256,15 +1293,20 @@ def inspect_user_exam_context(
         )
     )
     existing_occ_attempt: ExamAttempt | None = None
-    if exam.availability_type == "daily_scheduled" and occurrence_date is not None:
-        existing_occ_attempt = db.scalar(
-            select(ExamAttempt).where(
-                ExamAttempt.user_id == user.id,
-                ExamAttempt.exam_id == exam.id,
-                ExamAttempt.occurrence_date == occurrence_date,
-                ExamAttempt.status != "cancelled",
-            )
+    existing_stmt = select(ExamAttempt).where(
+        ExamAttempt.user_id == user.id,
+        ExamAttempt.exam_id == exam.id,
+        ExamAttempt.status.in_(FINAL_STATUSES),
+    )
+    if occurrence_date is not None:
+        existing_stmt = existing_stmt.where(
+            ExamAttempt.occurrence_date == occurrence_date
         )
+    else:
+        existing_stmt = existing_stmt.where(ExamAttempt.occurrence_date.is_(None))
+    existing_occ_attempt = db.scalar(
+        existing_stmt.order_by(ExamAttempt.submitted_at.desc().nullslast())
+    )
 
     return {
         "active_attempt_id": active_attempt.id if active_attempt is not None else None,
@@ -1275,8 +1317,10 @@ def inspect_user_exam_context(
         ),
         "completed_occurrence_attempt_id": (
             existing_occ_attempt.id
-            if existing_occ_attempt is not None
-            and existing_occ_attempt.status in FINAL_STATUSES
+            if existing_occ_attempt is not None and occurrence_date is not None
             else None
+        ),
+        "completed_attempt_id": (
+            existing_occ_attempt.id if existing_occ_attempt is not None else None
         ),
     }

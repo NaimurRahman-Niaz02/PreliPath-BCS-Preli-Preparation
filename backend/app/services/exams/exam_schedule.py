@@ -132,13 +132,22 @@ def _build_occurrence_for_date(
 ) -> dict[str, Any]:
     start_local = datetime.combine(target_date, config.start_time, tzinfo=tz)
     starts_at_utc = start_local.astimezone(timezone.utc)
-    ends_at_utc = starts_at_utc + timedelta(seconds=int(exam.exam_mode.duration_seconds))
+    duration_seconds = int(
+        serialized_mode.get("duration_seconds")
+        or exam.duration_seconds_override
+        or exam.exam_mode.duration_seconds
+    )
+    ends_at_utc = starts_at_utc + timedelta(seconds=duration_seconds)
 
     seconds_until_start = max(0, int((starts_at_utc - now_utc).total_seconds()))
     seconds_until_end = max(0, int((ends_at_utc - now_utc).total_seconds()))
     is_within_window = starts_at_utc <= now_utc < ends_at_utc
+    is_past_practice = ends_at_utc <= now_utc
 
-    if is_within_window:
+    if is_past_practice:
+        occ_status = "past"
+        occ_status_bn = "পূর্ববর্তী পরীক্ষা"
+    elif is_within_window:
         occ_status = "started"
         occ_status_bn = "শুরু হয়েছে"
     elif target_date == today_local:
@@ -167,6 +176,7 @@ def _build_occurrence_for_date(
         "seconds_until_start": seconds_until_start,
         "seconds_until_end": seconds_until_end,
         "is_within_window": is_within_window,
+        "is_past_practice": is_past_practice,
         "exam_mode": serialized_mode,
     }
 
@@ -232,6 +242,8 @@ def resolve_daily_occurrence_for_date(
     *,
     serialized_mode: dict[str, Any],
     now_utc: datetime | None = None,
+    allow_past_with_paper: bool = False,
+    db: Session | None = None,
 ) -> dict[str, Any]:
     """Resolve and validate a requested daily occurrence date or pick the next active date."""
     if not config.enabled or exam.status != "published":
@@ -298,6 +310,11 @@ def resolve_daily_occurrence_for_date(
         serialized_mode=serialized_mode,
     )
     if occurrence["ends_at_utc"] <= current_utc:
+        if allow_past_with_paper and db is not None:
+            from app.services.exams.exam_paper import has_dated_frozen_paper
+
+            if has_dated_frozen_paper(db, exam.id, target_date):
+                return occurrence
         raise ExamDomainError(
             "নির্বাচিত তারিখের দৈনিক পরীক্ষার সময় ইতিমধ্যেই শেষ হয়ে গেছে।",
             code="occurrence_expired",

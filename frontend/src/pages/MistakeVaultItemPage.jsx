@@ -297,23 +297,6 @@ export default function MistakeVaultItemPage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <Link
-            to="/mistake-vault"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-xs font-semibold text-app-text hover:border-brand-forest hover:text-brand-forest sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>ভুলের খাতায় ফিরুন</span>
-          </Link>
-
-          {isQueueMode && queue ? (
-            <span className="rounded-lg border border-brand-maroon/25 bg-brand-cream/60 px-3 py-1 text-xs font-bold text-brand-maroon">
-              {queue.position
-                ? `অনুশীলন সারি: ${toBanglaDigits(queue.position)} / ${toBanglaDigits(queue.total_active)}`
-                : `বাকি চলমান প্রশ্ন: ${toBanglaDigits(queue.total_active)}টি`}
-            </span>
-          ) : null}
-        </div>
 
         {isLoading ? (
           <div className="space-y-4">
@@ -396,15 +379,6 @@ export default function MistakeVaultItemPage() {
               </div>
             ) : null}
 
-            <MistakeVaultReviewHistory
-              reviews={reviews}
-              totalCount={reviewsPagination?.total_items ?? reviews.length}
-              hasMore={Boolean(reviewsPagination?.has_next)}
-              isLoadingMore={isLoadingMoreReviews}
-              loadError={reviewsLoadError}
-              onLoadMore={handleLoadMoreReviews}
-              defaultExpanded={false}
-            />
           </div>
         )}
       </div>

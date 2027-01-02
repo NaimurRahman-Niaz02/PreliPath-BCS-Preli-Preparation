@@ -1,5 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router-dom'
+import { createServer } from 'vite'
 import { apiClient, configureAuthClient } from '../src/services/api/apiClient.js'
 import {
   AUTH_STATUS,
@@ -184,5 +188,77 @@ test('apiClient uses single-flight refresh on concurrent 401 responses', async (
   } finally {
     globalThis.fetch = originalFetch
     configureAuthClient({ getAccessToken: () => null, onUnauthorized: null })
+  }
+})
+
+test('Login and Register render without subtitles, hide empty AuthAlert, and show Continue with Google', async () => {
+  const vite = await createServer({
+    logLevel: 'silent',
+    server: { middlewareMode: true },
+    appType: 'custom',
+    optimizeDeps: { noDiscovery: true },
+  })
+
+  try {
+    const [
+      { AuthContext, AUTH_STATE },
+      { AuthAlert },
+      { default: Login },
+      { default: Register },
+    ] = await Promise.all([
+      vite.ssrLoadModule('/src/contexts/AuthContext.jsx'),
+      vite.ssrLoadModule('/src/components/authentication/AuthForm.jsx'),
+      vite.ssrLoadModule('/src/pages/authentication/Login.jsx'),
+      vite.ssrLoadModule('/src/pages/authentication/Register.jsx'),
+    ])
+
+    const emptyAlertHtml = renderToStaticMarkup(
+      React.createElement(AuthAlert, { variant: 'error', message: '' }, false, null)
+    )
+    assert.equal(emptyAlertHtml, '')
+
+    const errAlertHtml = renderToStaticMarkup(
+      React.createElement(AuthAlert, { variant: 'error', message: 'ভুল তথ্য' })
+    )
+    assert.ok(errAlertHtml.includes('role="alert"'))
+    assert.ok(errAlertHtml.includes('ভুল তথ্য'))
+
+    const authValue = {
+      authStatus: AUTH_STATE.UNAUTHENTICATED,
+      isAuthenticated: false,
+      isInitializing: false,
+      isAdmin: false,
+      user: null,
+      authMode: 'api',
+      authProviders: [],
+      passwordPolicy: { min_length: 8 },
+      login: async () => ({}),
+      register: async () => ({}),
+      googleLogin: async () => ({}),
+    }
+
+    const loginHtml = renderToStaticMarkup(
+      React.createElement(
+        AuthContext.Provider,
+        { value: authValue },
+        React.createElement(MemoryRouter, null, React.createElement(Login))
+      )
+    )
+    assert.ok(!loginHtml.includes('আপনার PreliPath অ্যাকাউন্টে লগইন করে বিসিএস প্রস্তুতি চালিয়ে যান।'))
+    assert.ok(!loginHtml.includes('role="alert"'))
+    assert.ok(loginHtml.includes('Continue with Google'))
+
+    const registerHtml = renderToStaticMarkup(
+      React.createElement(
+        AuthContext.Provider,
+        { value: authValue },
+        React.createElement(MemoryRouter, null, React.createElement(Register))
+      )
+    )
+    assert.ok(!registerHtml.includes('PreliPath-এ অ্যাকাউন্ট তৈরি করে আপনার বিসিএস প্রস্তুতি শুরু করুন।'))
+    assert.ok(!registerHtml.includes('role="alert"'))
+    assert.ok(registerHtml.includes('Continue with Google'))
+  } finally {
+    await vite.close()
   }
 })

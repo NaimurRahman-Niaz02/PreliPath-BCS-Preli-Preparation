@@ -26,18 +26,10 @@ export default function ExamQuestionPalette({
           const isCurrentPage =
             item.position >= pageStart && item.position <= pageEnd
           const isAnswered = Boolean(item.is_answered)
-          const isMarked = Boolean(item.marked_for_review)
 
-          let styleClass =
-            'border-app-border bg-app-bg text-app-text hover:border-brand-sage'
-          if (isAnswered && isMarked) {
-            styleClass =
-              'border-brand-maroon bg-brand-forest text-white ring-1 ring-brand-maroon/50'
-          } else if (isAnswered) {
-            styleClass = 'border-brand-forest bg-brand-forest text-white'
-          } else if (isMarked) {
-            styleClass = 'border-brand-maroon/50 bg-brand-cream text-brand-maroon'
-          }
+          const styleClass = isAnswered
+            ? 'border-brand-forest bg-brand-forest text-white'
+            : 'border-app-border bg-app-bg text-app-text hover:border-brand-sage'
 
           return (
             <button
@@ -50,12 +42,6 @@ export default function ExamQuestionPalette({
               }`}
             >
               <span>{toBanglaDigits(item.position)}</span>
-              {isAnswered && isMarked ? (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border border-white bg-brand-maroon"
-                />
-              ) : null}
             </button>
           )
         })}
@@ -69,16 +55,6 @@ export default function ExamQuestionPalette({
         <div className="flex items-center gap-1.5">
           <span className="h-3 w-3 rounded bg-brand-forest" />
           <span>উত্তরিত</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded border border-brand-maroon/50 bg-brand-cream" />
-          <span>পরে দেখব</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <span className="relative h-3 w-3 rounded border border-brand-maroon bg-brand-forest">
-            <span className="absolute -top-0.5 -right-0.5 h-1.5 w-1.5 rounded-full bg-brand-maroon" />
-          </span>
-          <span>উত্তরিত + দেখব</span>
         </div>
       </div>
     </aside>

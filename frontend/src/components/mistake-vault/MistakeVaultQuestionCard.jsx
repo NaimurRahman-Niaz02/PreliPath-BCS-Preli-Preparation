@@ -1,7 +1,6 @@
 import { Archive, ArrowRight, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { formatDhakaDateTime, toBanglaDigits } from '../../utils/examFormat'
-import MistakeVaultProgress from './MistakeVaultProgress'
+import { toBanglaDigits } from '../../utils/examFormat'
 
 export default function MistakeVaultQuestionCard({
   item,
@@ -11,7 +10,6 @@ export default function MistakeVaultQuestionCard({
 }) {
   const question = item.question || {}
   const subjectLabel = question.subject_name_bn || question.subject_name
-  const topicLabel = question.topic_name_bn || question.topic_name
 
   return (
     <article className="flex flex-col justify-between rounded-xl border border-app-border bg-app-surface p-4 sm:p-5">
@@ -28,11 +26,6 @@ export default function MistakeVaultQuestionCard({
                 {subjectLabel}
               </span>
             ) : null}
-            {topicLabel ? (
-              <span className="rounded-md bg-brand-cream/65 px-2 py-0.5 font-medium text-brand-maroon">
-                {topicLabel}
-              </span>
-            ) : null}
           </div>
 
           {!item.question_is_active ? (
@@ -45,36 +38,6 @@ export default function MistakeVaultQuestionCard({
         <h2 className="mt-3 text-base font-semibold leading-relaxed text-app-text">
           {question.question_text}
         </h2>
-
-        <div className="mt-3.5">
-          <MistakeVaultProgress
-            status={item.status}
-            consecutiveCorrect={item.consecutive_correct}
-            masteryThreshold={item.mastery_threshold}
-          />
-        </div>
-
-        <div className="mt-3 grid grid-cols-2 gap-2 rounded-lg border border-app-border/70 bg-app-bg/60 p-2.5 text-xs text-app-muted sm:grid-cols-3">
-          <span>
-            ভুল: <strong className="text-app-error">{toBanglaDigits(item.wrong_count)} বার</strong>
-          </span>
-          <span>
-            বাদ: <strong className="text-app-text">{toBanglaDigits(item.skipped_count)} বার</strong>
-          </span>
-          <span className="col-span-2 sm:col-span-1">
-            প্রথম যুক্ত: {formatDhakaDateTime(item.first_added_at)}
-          </span>
-          <span>সর্বশেষ পরীক্ষা: {formatDhakaDateTime(item.last_attempted_at)}</span>
-          <span>
-            সর্বশেষ চর্চা:{' '}
-            {item.last_reviewed_at ? formatDhakaDateTime(item.last_reviewed_at) : '—'}
-          </span>
-          {item.mastered_at ? (
-            <span className="font-semibold text-brand-forest">
-              আয়ত্তের তারিখ: {formatDhakaDateTime(item.mastered_at)}
-            </span>
-          ) : null}
-        </div>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-app-border/75 pt-3">

@@ -168,45 +168,9 @@ export default function SubscriptionCard({
               )}
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-app-border pt-4">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="inline-flex rounded-xl border border-app-border bg-app-bg p-1">
-                    <button
-                      type="button"
-                      onClick={() => onChangeBilling?.('monthly')}
-                      className={`min-h-[34px] cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold ${
-                        selectedBilling === 'monthly'
-                          ? 'bg-brand-forest text-white'
-                          : 'text-app-muted'
-                      }`}
-                    >
-                      মাসিক {proOptions[0] ? `(${formatMoney(proOptions[0].price, proOptions[0].currency)})` : ''}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeBilling?.('yearly')}
-                      className={`min-h-[34px] cursor-pointer rounded-lg px-3 py-1 text-xs font-semibold ${
-                        selectedBilling === 'yearly'
-                          ? 'bg-brand-forest text-white'
-                          : 'text-app-muted'
-                      }`}
-                    >
-                      বার্ষিক {proOptions[1] ? `(${formatMoney(proOptions[1].price, proOptions[1].currency)})` : ''}
-                    </button>
-                  </div>
-
-                  <button
-                    type="button"
-                    disabled={!simulatedEnabled || !activeOption || isCreatingCheckout}
-                    onClick={() =>
-                      onStartUpgrade?.(activeOption?.billing_cycle || selectedBilling)
-                    }
-                    className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 rounded-xl bg-brand-forest px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-forest/90 disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    {isCreatingCheckout && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                    )}
-                    <span>প্রো মেয়াদ নবায়ন / বৃদ্ধি করুন</span>
-                  </button>
+                <div className="inline-flex items-center gap-2 rounded-xl border border-brand-sage/40 bg-brand-sage/10 px-4 py-2 text-xs font-semibold text-brand-forest">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>সাবস্ক্রাইব করা আছে — বর্তমান মেয়াদ শেষ না হওয়া পর্যন্ত নতুন করে কেনা যাবে না</span>
                 </div>
 
                 {!isCancelledScheduled && (
@@ -308,7 +272,7 @@ export default function SubscriptionCard({
                     PreliPath Pro-তে আপগ্রেড করুন
                   </p>
                   <p className="text-xs text-app-muted">
-                    মাসিক অথবা বার্ষিক সিমুলেটেড চেকআউট বেছে নিন (ভবিষ্যতের প্রো ফিচারসহ)।
+                    মাসিক অথবা বার্ষিক প্রো প্ল্যান বেছে নিন এবং সকল প্রিমিয়াম সুবিধা আনলক করুন।
                   </p>
                 </div>
 

@@ -14,22 +14,17 @@ export default function PastExamSection({
 
   return (
     <section aria-labelledby="past-exams-heading" className="space-y-3.5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2
-            id="past-exams-heading"
-            className="text-xl font-bold text-brand-forest sm:text-2xl"
-          >
-            পূর্ববর্তী পরীক্ষা
-          </h2>
-          <p className="mt-0.5 text-xs text-app-muted sm:text-sm">
-            যেকোনো সময় অংশগ্রহণযোগ্য পূর্ণাঙ্গ মডেল টেস্ট।
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="past-exams-heading"
+          className="text-xl font-bold text-brand-forest sm:text-2xl"
+        >
+          পূর্ববর্তী পরীক্ষা
+        </h2>
 
         <Link
           to={seeAllPath}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-forest transition-colors hover:text-brand-maroon sm:text-sm"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand-forest transition-colors hover:text-brand-maroon sm:text-sm"
         >
           <span>সব পরীক্ষা দেখুন</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -52,12 +47,12 @@ export default function PastExamSection({
           </div>
           <h3 className="mt-2.5 text-base font-bold text-app-text">
             {searchQuery.trim()
-              ? `"${searchQuery.trim()}" এর সাথে মিলে এমন কোনো পূর্ণাঙ্গ মডেল টেস্ট পাওয়া যায়নি।`
-              : 'এখনো কোনো পূর্ণাঙ্গ মডেল টেস্ট প্রকাশ করা হয়নি।'}
+              ? `"${searchQuery.trim()}" এর সাথে মিলে এমন কোনো পূর্ববর্তী পরীক্ষা পাওয়া যায়নি।`
+              : 'এখনো কোনো পূর্ববর্তী পরীক্ষা পাওয়া যায়নি।'}
           </h3>
           {!searchQuery.trim() ? (
             <p className="mt-1 text-xs text-app-muted sm:text-sm">
-              নতুন মডেল টেস্ট প্রকাশিত হলে এখানে দেখা যাবে।
+              পরীক্ষার নির্ধারিত সময় শেষ হলে এখানে অনুশীলনের জন্য যুক্ত হবে।
             </p>
           ) : null}
         </div>
@@ -65,7 +60,7 @@ export default function PastExamSection({
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
           {exams.map((exam) => (
             <ExamCard
-              key={exam.id}
+              key={`${exam.id}-${exam.occurrence_date || 'ondemand'}`}
               exam={exam}
               serverOffsetMs={serverOffsetMs}
               returnTo="/exams"

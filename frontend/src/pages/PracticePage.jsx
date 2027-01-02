@@ -48,11 +48,8 @@ export default function PracticePage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-5">
+        <header className="mb-5 text-center">
           <h1 className="text-2xl font-bold text-app-text sm:text-3xl">অনুশীলন</h1>
-          <p className="mt-1 text-sm text-app-muted sm:text-base">
-            বিষয় বেছে নিয়ে প্রশ্ন পড়ুন, নিজে উত্তর যাচাই করুন এবং প্রয়োজনে ব্যাখ্যা দেখুন।
-          </p>
         </header>
 
         {errorMessage ? (

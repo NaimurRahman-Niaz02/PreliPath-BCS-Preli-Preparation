@@ -1,11 +1,9 @@
 import { AlertCircle, Search } from 'lucide-react'
-import { toBanglaDigits } from '../../utils/practiceFormat'
 
 export default function QuestionNumberSearch({
   value,
   onChange,
   onSubmit,
-  totalQuestions = 0,
   errorMessage = '',
   isSearching = false,
 }) {
@@ -52,10 +50,6 @@ export default function QuestionNumberSearch({
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>{errorMessage}</span>
         </div>
-      ) : totalQuestions > 0 ? (
-        <p className="mt-1.5 text-xs text-app-muted">
-          ১ থেকে {toBanglaDigits(totalQuestions)} এর মধ্যে যেকোনো প্রশ্ন নম্বর লিখে সরাসরি যেতে পারবেন।
-        </p>
       ) : null}
     </section>
   )

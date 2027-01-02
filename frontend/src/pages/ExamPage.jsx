@@ -103,11 +103,8 @@ export default function ExamPage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-5">
+        <header className="mb-5 text-center">
           <h1 className="text-2xl font-bold text-app-text sm:text-3xl">পরীক্ষা</h1>
-          <p className="mt-1 text-sm text-app-muted sm:text-base">
-            নিয়মিত পরীক্ষা ও পূর্ণাঙ্গ মডেল টেস্টের মাধ্যমে নিজের প্রস্তুতি যাচাই করুন।
-          </p>
         </header>
 
         <div className="space-y-7">

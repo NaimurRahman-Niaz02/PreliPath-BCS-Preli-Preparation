@@ -6,7 +6,6 @@ export default function SubmitConfirmation({
   totalQuestions = 0,
   answeredCount = 0,
   unansweredCount = 0,
-  markedCount = 0,
   isSubmitting = false,
   submitError = '',
   onCancel,
@@ -41,7 +40,7 @@ export default function SubmitConfirmation({
           </div>
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-xl border border-app-border bg-app-bg p-3.5 text-sm">
+        <div className="mt-4 grid grid-cols-3 gap-2.5 rounded-xl border border-app-border bg-app-bg p-3.5 text-center text-sm">
           <div>
             <p className="text-xs text-app-muted">মোট প্রশ্ন</p>
             <p className="font-bold text-app-text">{toBanglaDigits(totalQuestions)}টি</p>
@@ -53,10 +52,6 @@ export default function SubmitConfirmation({
           <div>
             <p className="text-xs text-app-muted">উত্তরহীন</p>
             <p className="font-bold text-app-error">{toBanglaDigits(unansweredCount)}টি</p>
-          </div>
-          <div>
-            <p className="text-xs text-app-muted">পরে দেখব</p>
-            <p className="font-bold text-brand-maroon">{toBanglaDigits(markedCount)}টি</p>
           </div>
         </div>
 

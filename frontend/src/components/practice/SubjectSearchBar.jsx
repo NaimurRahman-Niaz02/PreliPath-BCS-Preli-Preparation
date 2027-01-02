@@ -9,7 +9,7 @@ export default function SubjectSearchBar({ value, onChange }) {
           aria-hidden="true"
         />
         <input
-          type="search"
+          type="text"
           value={value}
           onChange={(event) => onChange(event.target.value)}
           placeholder="বিষয় খুঁজুন..."

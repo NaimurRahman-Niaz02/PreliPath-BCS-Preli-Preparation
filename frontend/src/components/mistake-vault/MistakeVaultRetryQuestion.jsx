@@ -25,36 +25,17 @@ export default function MistakeVaultRetryQuestion({
 
   return (
     <section className="rounded-2xl border border-app-border bg-app-surface p-4 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          {question.question_number ? (
-            <span className="rounded-md bg-brand-maroon px-2.5 py-1 font-semibold text-white">
-              প্রশ্ন #{toBanglaDigits(question.question_number)}
-            </span>
-          ) : null}
-          {subjectLabel ? (
-            <span className="rounded-md border border-app-border bg-app-bg px-2 py-0.5 font-medium text-app-text">
-              {subjectLabel}
-            </span>
-          ) : null}
-          {topicLabel ? (
-            <span className="rounded-md bg-brand-cream/70 px-2 py-0.5 font-medium text-brand-maroon">
-              {topicLabel}
-            </span>
-          ) : null}
-        </div>
-
-        <span className="text-xs text-app-muted">
-          ভুল {toBanglaDigits(item.wrong_count)} • বাদ {toBanglaDigits(item.skipped_count)}
-        </span>
-      </div>
-
-      <div className="mt-3">
-        <MistakeVaultProgress
-          status={item.status}
-          consecutiveCorrect={item.consecutive_correct}
-          masteryThreshold={item.mastery_threshold}
-        />
+      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {question.question_number ? (
+          <span className="rounded-md bg-brand-maroon px-2.5 py-1 font-semibold text-white">
+            প্রশ্ন #{toBanglaDigits(question.question_number)}
+          </span>
+        ) : null}
+        {subjectLabel ? (
+          <span className="rounded-md border border-app-border bg-app-bg px-2 py-0.5 font-medium text-app-text">
+            {subjectLabel}
+          </span>
+        ) : null}
       </div>
 
       <h1 className="mt-4 text-lg font-bold leading-relaxed text-app-text sm:text-xl">
@@ -188,15 +169,6 @@ export default function MistakeVaultRetryQuestion({
           >
             <SkipForward className="h-4 w-4" aria-hidden="true" />
             <span>প্রশ্নটি বাদ দিন</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onGoBack}
-            className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-app-border bg-app-surface px-4 py-2.5 text-sm font-semibold text-app-muted hover:text-app-text sm:ml-auto"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>ফিরে যান</span>
           </button>
         </div>
       ) : null}

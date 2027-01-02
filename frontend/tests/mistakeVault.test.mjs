@@ -148,6 +148,7 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
       { default: MistakeVaultQuestionCard },
       { default: MistakeVaultRetryQuestion },
       { default: MistakeVaultAnswerFeedback },
+      { default: MistakeVaultPagination },
       { default: MistakeVaultReviewHistory },
     ] = await Promise.all([
       vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultStats.jsx'),
@@ -156,6 +157,7 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
       vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultQuestionCard.jsx'),
       vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultRetryQuestion.jsx'),
       vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultAnswerFeedback.jsx'),
+      vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultPagination.jsx'),
       vite.ssrLoadModule('/src/components/mistake-vault/MistakeVaultReviewHistory.jsx'),
     ])
 
@@ -173,7 +175,9 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
     )
     assert.ok(statsHtml.includes('মোট ভুলের প্রশ্ন'))
     assert.ok(statsHtml.includes('৪টি'))
-    assert.ok(statsHtml.includes('৯ বার'))
+    assert.ok(statsHtml.includes('২টি'))
+    assert.ok(statsHtml.includes('১টি'))
+    assert.ok(!statsHtml.includes('৯ বার'))
 
     const tabsHtml = renderToStaticMarkup(
       React.createElement(MistakeVaultTabs, {
@@ -209,7 +213,8 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
       })
     )
     assert.ok(filtersHtml.includes('প্রশ্ন খুঁজুন...'))
-    assert.ok(filtersHtml.includes('ব্যাকরণ'))
+    assert.ok(filtersHtml.includes('বাংলা'))
+    assert.ok(!filtersHtml.includes('ব্যাকরণ'))
 
     const cardHtml = renderToStaticMarkup(
       React.createElement(
@@ -222,9 +227,31 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
         })
       )
     )
-    assert.ok(cardHtml.includes('পরপর সঠিক উত্তর: ১ / ২'))
+    assert.ok(cardHtml.includes('বাংলা ভাষা ও সাহিত্য'))
+    assert.ok(!cardHtml.includes('প্রাচীন যুগ'))
+    assert.ok(!cardHtml.includes('পরপর সঠিক উত্তর'))
+    assert.ok(!cardHtml.includes('চলমান'))
+    assert.ok(!cardHtml.includes('ভুল:'))
     assert.ok(cardHtml.includes('আবার চেষ্টা করুন'))
     assert.ok(cardHtml.includes('আর্কাইভ করুন'))
+
+    const paginationHtml = renderToStaticMarkup(
+      React.createElement(MistakeVaultPagination, {
+        pagination: {
+          page: 1,
+          page_size: 10,
+          total_items: 25,
+          total_pages: 3,
+          has_prev: false,
+          has_next: true,
+        },
+        onPageChange: () => {},
+      })
+    )
+    assert.ok(paginationHtml.includes('>১<'))
+    assert.ok(paginationHtml.includes('>২<'))
+    assert.ok(!paginationHtml.includes('>আগের পেজ<'))
+    assert.ok(!paginationHtml.includes('>পরের পেজ<'))
 
     const archivedCardHtml = renderToStaticMarkup(
       React.createElement(
@@ -251,6 +278,8 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
     )
     assert.ok(retryHtml.includes('উত্তর যাচাই করুন'))
     assert.ok(retryHtml.includes('প্রশ্নটি বাদ দিন'))
+    assert.ok(!retryHtml.includes('ফিরে যান'))
+    assert.ok(!retryHtml.includes('পরপর সঠিক উত্তর'))
     assert.ok(!retryHtml.includes('ব্যাখ্যা:'))
 
     const inactiveRetryHtml = renderToStaticMarkup(
@@ -280,8 +309,30 @@ test('Mistake Vault UI components render stats, tabs, filters, retry, feedback, 
       })
     )
     assert.ok(feedbackCorrectHtml.includes('সঠিক উত্তর!'))
-    assert.ok(feedbackCorrectHtml.includes('আয়ত্তে এসেছে'))
+    assert.ok(feedbackCorrectHtml.includes('সঠিক উত্তর:'))
+    assert.ok(!feedbackCorrectHtml.includes('আয়ত্তে এসেছে'))
+    assert.ok(!feedbackCorrectHtml.includes('পরপর সঠিক উত্তর'))
     assert.ok(feedbackCorrectHtml.includes('ব্যাখ্যা টেক্সট।'))
+
+    const feedbackWrongHtml = renderToStaticMarkup(
+      React.createElement(MistakeVaultAnswerFeedback, {
+        feedback: {
+          result_status: 'incorrect',
+          selected_answer: 'B',
+          correct_answer: 'A',
+          correct_option_text: 'প্রাচীন বাংলা',
+          explanation: 'ব্যাখ্যা টেক্সট।',
+          consecutive_correct: 0,
+          mastery_threshold: 2,
+          status: 'active',
+        },
+        onStartAnotherRetry: () => {},
+      })
+    )
+    assert.ok(!feedbackWrongHtml.includes('উত্তরটি সঠিক হয়নি'))
+    assert.ok(!feedbackWrongHtml.includes('আপনার উত্তর:'))
+    assert.ok(feedbackWrongHtml.includes('সঠিক উত্তর:'))
+    assert.ok(feedbackWrongHtml.includes('আরেকবার চেষ্টা করুন'))
 
     const feedbackSkipHtml = renderToStaticMarkup(
       React.createElement(MistakeVaultAnswerFeedback, {

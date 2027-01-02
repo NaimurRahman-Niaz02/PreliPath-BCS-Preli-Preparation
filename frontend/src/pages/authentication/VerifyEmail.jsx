@@ -45,7 +45,7 @@ export default function VerifyEmail() {
         await verifyEmail(token.trim())
         setState('success')
         redirectTimer = window.setTimeout(() => {
-          navigate('/dashboard', { replace: true })
+          navigate('/', { replace: true })
         }, 1200)
       } catch (error) {
         if (error instanceof AuthServiceError) {
@@ -107,13 +107,13 @@ export default function VerifyEmail() {
         {state === 'success' && (
           <div className="space-y-3 pt-1">
             <p className="text-xs font-medium text-brand-sage">
-              ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে...
+              হোম পেজে নিয়ে যাওয়া হচ্ছে...
             </p>
             <Link
-              to="/dashboard"
+              to="/"
               className="inline-flex min-h-[46px] w-full items-center justify-center rounded-xl bg-brand-forest px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/92"
             >
-              ড্যাশবোর্ডে যান
+              হোম পেজে যান
             </Link>
           </div>
         )}

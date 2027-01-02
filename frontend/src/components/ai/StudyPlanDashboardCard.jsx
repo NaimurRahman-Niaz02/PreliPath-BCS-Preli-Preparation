@@ -105,7 +105,7 @@ export default function StudyPlanDashboardCard({
         </div>
 
         <Link
-          to="/dashboard/ai-study-plan"
+          to="/ai-study-plan"
           className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-1.5 rounded-xl bg-brand-forest px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-forest/90 sm:text-sm"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />

@@ -203,6 +203,7 @@ test('exam engine components render start states, timer, palette, modal, and res
       { default: SubjectPerformance },
       { default: TopicPerformance },
       { default: ExamQuestionReview },
+      { default: ExamPagination },
       { default: TodaysExamSection },
     ] = await Promise.all([
       vite.ssrLoadModule('/src/components/exams/ExamStartButton.jsx'),
@@ -214,6 +215,7 @@ test('exam engine components render start states, timer, palette, modal, and res
       vite.ssrLoadModule('/src/components/exams/SubjectPerformance.jsx'),
       vite.ssrLoadModule('/src/components/exams/TopicPerformance.jsx'),
       vite.ssrLoadModule('/src/components/exams/ExamQuestionReview.jsx'),
+      vite.ssrLoadModule('/src/components/exams/ExamPagination.jsx'),
       vite.ssrLoadModule('/src/components/landing/TodaysExamSection.jsx'),
     ])
 
@@ -246,7 +248,31 @@ test('exam engine components render start states, timer, palette, modal, and res
         })
       )
     )
-    assert.ok(readyStartHtml.includes('পরীক্ষা শুরু করুন'))
+    assert.ok(readyStartHtml.includes('অনুশীলন শুরু করুন'))
+
+    const pastRetryHtml = renderToStaticMarkup(
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(ExamStartButton, {
+          isAuthenticated: true,
+          exam: sampleQuickCommuteOccurrence,
+          occurrence: {
+            ...sampleQuickCommuteOccurrence,
+            occurrence_status: 'past',
+            occurrence_status_bn: 'পূর্ববর্তী পরীক্ষা',
+            is_within_window: false,
+            is_past_practice: true,
+          },
+          paperReady: true,
+          userContext: { completed_attempt_id: 'att-old-1' },
+          onStart: () => {},
+        })
+      )
+    )
+    assert.ok(pastRetryHtml.includes('আবার অনুশীলন করুন'))
+    assert.ok(pastRetryHtml.includes('সর্বশেষ ফলাফল দেখুন'))
+    assert.ok(!pastRetryHtml.includes('disabled=""'))
 
     // 2. Sticky ExamHeader
     const headerHtml = renderToStaticMarkup(
@@ -262,7 +288,7 @@ test('exam engine components render start states, timer, palette, modal, and res
     assert.ok(headerHtml.includes('উত্তর ১২ / ৫০'))
     assert.ok(headerHtml.includes('জমা দিন'))
 
-    // 3. QuestionCard with selected option + deselection hint + save error retry + review button
+    // 3. QuestionCard with selected option + deselection hint + save error retry (no review button or subject tag)
     const cardHtml = renderToStaticMarkup(
       React.createElement(ExamQuestionCard, {
         question: {
@@ -271,7 +297,6 @@ test('exam engine components render start states, timer, palette, modal, and res
           subject_name: 'বাংলা ভাষা ও সাহিত্য',
           question_text: 'চর্যাপদ কে আবিষ্কার করেন?',
           selected_answer: 'B',
-          marked_for_review: true,
           options: [
             { key: 'A', text: 'ড. মুহম্মদ শহীদুল্লাহ' },
             { key: 'B', text: 'হরপ্রসাদ শাস্ত্রী' },
@@ -279,39 +304,37 @@ test('exam engine components render start states, timer, palette, modal, and res
         },
         saveError: 'নেটওয়ার্ক ত্রুটি',
         onSelectOrDeselect: () => {},
-        onToggleReview: () => {},
         onRetrySave: () => {},
       })
     )
     assert.ok(cardHtml.includes('নির্বাচিত উত্তর মুছে ফেলতে চাইলে'))
-    assert.ok(cardHtml.includes('পরে দেখব'))
+    assert.ok(!cardHtml.includes('পরে দেখব'))
+    assert.ok(!cardHtml.includes('বাংলা ভাষা ও সাহিত্য'))
     assert.ok(cardHtml.includes('আবার চেষ্টা'))
     assert.ok(!cardHtml.includes('সঠিক উত্তর'))
 
-    // 4. Palette reflects all 4 states
+    // 4. Palette reflects answered and unanswered states
     const paletteHtml = renderToStaticMarkup(
       React.createElement(ExamQuestionPalette, {
         palette: [
-          { id: '1', position: 1, is_answered: false, marked_for_review: false },
-          { id: '2', position: 2, is_answered: true, marked_for_review: false },
-          { id: '3', position: 3, is_answered: false, marked_for_review: true },
-          { id: '4', position: 4, is_answered: true, marked_for_review: true },
+          { id: '1', position: 1, is_answered: false },
+          { id: '2', position: 2, is_answered: true },
         ],
         currentPage: 1,
         pageSize: 10,
         onSelectPosition: () => {},
       })
     )
-    assert.ok(paletteHtml.includes('উত্তরিত + দেখব'))
+    assert.ok(paletteHtml.includes('উত্তরিত'))
+    assert.ok(!paletteHtml.includes('পরে দেখব'))
 
-    // 5. SubmitConfirmation shows summary counts
+    // 5. SubmitConfirmation shows summary counts (without marked for review)
     const modalHtml = renderToStaticMarkup(
       React.createElement(SubmitConfirmation, {
         isOpen: true,
         totalQuestions: 50,
         answeredCount: 35,
         unansweredCount: 15,
-        markedCount: 4,
         onCancel: () => {},
         onConfirm: () => {},
       })
@@ -319,12 +342,14 @@ test('exam engine components render start states, timer, palette, modal, and res
     assert.ok(modalHtml.includes('৫০টি'))
     assert.ok(modalHtml.includes('৩৫টি'))
     assert.ok(modalHtml.includes('১৫টি'))
+    assert.ok(!modalHtml.includes('পরে দেখব'))
 
-    // 6. Result summary + subject/topic analytics + question review
+    // 6. Result summary + collapsible subject/topic analytics + question review box
     const summaryHtml = renderToStaticMarkup(
       React.createElement(ExamResultSummary, {
         result: {
           exam_title_bn: '৪৭তম বিসিএস পূর্ণাঙ্গ মডেল টেস্ট ১',
+          started_at: '2027-01-02T15:30:00Z',
           submitted_at: '2027-01-02T16:00:00Z',
           submission_type: 'manual',
           status: 'submitted',
@@ -342,10 +367,13 @@ test('exam engine components render start states, timer, palette, modal, and res
       })
     )
     assert.ok(summaryHtml.includes('৩১.৫'))
-    assert.ok(summaryHtml.includes('৬৩%'))
+    assert.ok(!summaryHtml.includes('৬৩%'))
+    assert.ok(!summaryHtml.includes('জমা দেওয়ার সময়'))
+    assert.ok(!summaryHtml.includes('মোট প্রশ্ন'))
+    assert.ok(!summaryHtml.includes('Full Mock'))
     assert.ok(!summaryHtml.includes('উত্তীর্ণ'))
 
-    const subjHtml = renderToStaticMarkup(
+    const subjCollapsedHtml = renderToStaticMarkup(
       React.createElement(SubjectPerformance, {
         items: [
           {
@@ -359,10 +387,27 @@ test('exam engine components render start states, timer, palette, modal, and res
         ],
       })
     )
-    assert.ok(subjHtml.includes('বিষয়ভিত্তিক ফলাফল'))
-    assert.ok(subjHtml.includes('৩.৫'))
+    assert.ok(subjCollapsedHtml.includes('বিষয়ভিত্তিক ফলাফল'))
+    assert.ok(!subjCollapsedHtml.includes('বাংলা ভাষা ও সাহিত্য'))
 
-    const topicHtml = renderToStaticMarkup(
+    const subjExpandedHtml = renderToStaticMarkup(
+      React.createElement(SubjectPerformance, {
+        defaultExpanded: true,
+        items: [
+          {
+            name: 'বাংলা ভাষা ও সাহিত্য',
+            total_questions: 5,
+            correct_count: 4,
+            incorrect_count: 1,
+            unanswered_count: 0,
+            marks_obtained: 3.5,
+          },
+        ],
+      })
+    )
+    assert.ok(subjExpandedHtml.includes('৩.৫'))
+
+    const topicCollapsedHtml = renderToStaticMarkup(
       React.createElement(TopicPerformance, {
         items: [
           {
@@ -377,7 +422,8 @@ test('exam engine components render start states, timer, palette, modal, and res
         ],
       })
     )
-    assert.ok(topicHtml.includes('টপিকভিত্তিক ফলাফল'))
+    assert.ok(topicCollapsedHtml.includes('টপিকভিত্তিক ফলাফল'))
+    assert.ok(!topicCollapsedHtml.includes('প্রাচীন যুগ'))
 
     const reviewHtml = renderToStaticMarkup(
       React.createElement(ExamQuestionReview, {
@@ -403,6 +449,9 @@ test('exam engine components render start states, timer, palette, modal, and res
     )
     assert.ok(reviewHtml.includes('আপনার উত্তর'))
     assert.ok(reviewHtml.includes('সঠিক উত্তর'))
+    assert.ok(reviewHtml.includes('বিষয়:'))
+    assert.ok(reviewHtml.includes('টপিক:'))
+    assert.ok(!reviewHtml.includes('বাংলা • সাহিত্য'))
     assert.ok(reviewHtml.includes('-০.৫'))
 
     const landingTodayHtml = renderToStaticMarkup(
@@ -420,7 +469,19 @@ test('exam engine components render start states, timer, palette, modal, and res
         })
       )
     )
-    assert.ok(landingTodayHtml.includes('দৈনিক কুইক কমিউট'))
+    assert.ok(landingTodayHtml.includes('দৈনিক'))
+    assert.ok(landingTodayHtml.includes('কুইক কমিউট'))
+
+    const paginationHtml = renderToStaticMarkup(
+      React.createElement(ExamPagination, {
+        pagination: { page: 1, total_pages: 2, has_prev: false, has_next: true },
+        onPageChange: () => {},
+      })
+    )
+    assert.ok(paginationHtml.includes('aria-label="আগের পেজ"'))
+    assert.ok(paginationHtml.includes('aria-label="পরের পেজ"'))
+    assert.ok(!paginationHtml.includes('<span>আগের পেজ</span>'))
+    assert.ok(!paginationHtml.includes('<span>পরের পেজ</span>'))
   } finally {
     await vite.close()
   }

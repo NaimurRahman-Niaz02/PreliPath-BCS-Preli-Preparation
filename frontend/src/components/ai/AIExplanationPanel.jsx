@@ -13,6 +13,52 @@ import { Link } from 'react-router-dom'
 import { AI_MESSAGES } from '../../utils/aiErrorFormat'
 import { getBengaliOptionLabel } from '../../utils/practiceFormat'
 
+export function AIExplanationTriggerButton({
+  buttonLabel = 'AI দিয়ে বুঝুন',
+  state = null,
+  onRequest = null,
+  onToggleExpand = null,
+}) {
+  const status = state?.status || 'idle'
+  const isLoading = status === 'loading'
+  const isSuccess = status === 'success' && Boolean(state?.data?.ai_explanation)
+  const isExpanded = state?.expanded !== false
+
+  if (!isSuccess) {
+    return (
+      <button
+        type="button"
+        disabled={isLoading || !onRequest}
+        onClick={() => onRequest && onRequest()}
+        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-lg border border-brand-maroon/30 bg-brand-maroon/5 px-3.5 py-1.5 text-xs font-semibold text-brand-maroon transition-colors hover:bg-brand-maroon hover:text-white disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm"
+      >
+        {isLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+        ) : (
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+        )}
+        <span>{isLoading ? AI_MESSAGES.loading : buttonLabel}</span>
+      </button>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onToggleExpand && onToggleExpand()}
+      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-brand-maroon/25 bg-brand-cream/65 px-3 py-1.5 text-xs font-bold text-brand-maroon transition-colors hover:bg-brand-cream sm:text-sm"
+    >
+      <Sparkles className="h-4 w-4" aria-hidden="true" />
+      <span>PreliPath AI ব্যাখ্যা</span>
+      {isExpanded ? (
+        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
+  )
+}
+
 export default function AIExplanationPanel({
   visible = false,
   buttonLabel = 'AI দিয়ে বুঝুন',
@@ -20,48 +66,38 @@ export default function AIExplanationPanel({
   onRequest = null,
   onToggleExpand = null,
   compact = false,
+  showTrigger = true,
 }) {
   if (!visible) return null
 
   const status = state?.status || 'idle'
-  const isLoading = status === 'loading'
   const isSuccess = status === 'success' && Boolean(state?.data?.ai_explanation)
   const isExpanded = state?.expanded !== false
   const ai = state?.data?.ai_explanation || null
 
+  const hasBody =
+    status === 'login_required' ||
+    status === 'entitlement_denied' ||
+    status === 'limit_reached' ||
+    status === 'error' ||
+    (isSuccess && isExpanded && Boolean(ai))
+
+  if (!showTrigger && !hasBody) {
+    return null
+  }
+
   return (
     <div className={compact ? 'mt-3' : 'mt-4 border-t border-black/10 pt-3.5'}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        {!isSuccess ? (
-          <button
-            type="button"
-            disabled={isLoading || !onRequest}
-            onClick={() => onRequest && onRequest()}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-brand-maroon/30 bg-brand-maroon/5 px-3.5 py-1.5 text-xs font-semibold text-brand-maroon transition-colors hover:bg-brand-maroon hover:text-white disabled:cursor-not-allowed disabled:opacity-65 sm:text-sm"
-          >
-            {isLoading ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-            )}
-            <span>{isLoading ? AI_MESSAGES.loading : buttonLabel}</span>
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => onToggleExpand && onToggleExpand()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-brand-maroon/25 bg-brand-cream/65 px-3 py-1.5 text-xs font-bold text-brand-maroon transition-colors hover:bg-brand-cream sm:text-sm"
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            <span>PreliPath AI ব্যাখ্যা</span>
-            {isExpanded ? (
-              <ChevronUp className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <ChevronDown className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-        )}
-      </div>
+      {showTrigger ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <AIExplanationTriggerButton
+            buttonLabel={buttonLabel}
+            state={state}
+            onRequest={onRequest}
+            onToggleExpand={onToggleExpand}
+          />
+        </div>
+      ) : null}
 
       {status === 'login_required' ? (
         <div

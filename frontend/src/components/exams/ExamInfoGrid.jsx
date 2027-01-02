@@ -1,5 +1,5 @@
-import { Award, CalendarClock, Clock, HelpCircle } from 'lucide-react'
-import { formatMarksRule, toBanglaDigits } from '../../utils/examFormat'
+import { Clock, HelpCircle } from 'lucide-react'
+import { toBanglaDigits } from '../../utils/examFormat'
 
 export default function ExamInfoGrid({ exam }) {
   if (!exam) return null
@@ -18,27 +18,12 @@ export default function ExamInfoGrid({ exam }) {
       value: `${toBanglaDigits(mode.duration_minutes)} মিনিট`,
       icon: Clock,
     },
-    {
-      key: 'marks',
-      label: 'মানবণ্টন',
-      value: formatMarksRule(mode),
-      icon: Award,
-    },
-    {
-      key: 'availability',
-      label: 'ধরন',
-      value:
-        exam.availability_type === 'daily_scheduled'
-          ? 'দৈনিক নির্ধারিত'
-          : 'যেকোনো সময়',
-      icon: CalendarClock,
-    },
   ]
 
   return (
     <section
       aria-label="পরীক্ষার তথ্য"
-      className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+      className="grid grid-cols-2 gap-2.5 sm:gap-3"
     >
       {cells.map((cell) => {
         const Icon = cell.icon

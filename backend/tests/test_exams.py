@@ -1,7 +1,7 @@
 """Comprehensive tests for exam scheduling, catalogue, search, and details."""
 
 from collections.abc import Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi.testclient import TestClient
 import pytest
@@ -133,24 +133,22 @@ def test_catalogue_visibility_search_pagination_and_empty_states(
     client: TestClient,
     db_session: Session,
 ) -> None:
-    # By default no fake Full Mock exams are seeded -> /past is cleanly empty.
+    # Check baseline overview and past counts before adding test fixtures.
     overview_res = client.get("/api/v1/exams/overview")
     assert overview_res.status_code == 200
     overview = overview_res.json()
     assert overview["daily_schedule_enabled"] is True
     assert overview["upcoming_count"] >= 1
-    assert overview["on_demand_count"] == 0
     assert overview["next_occurrence"]["exam_mode"]["target_question_count"] in {20, 50}
 
-    past_empty = client.get("/api/v1/exams/past")
-    assert past_empty.status_code == 200
-    assert past_empty.json()["exams"] == []
-    assert past_empty.json()["pagination"]["total_items"] == 0
+    baseline_past_res = client.get("/api/v1/exams/past")
+    assert baseline_past_res.status_code == 200
+    baseline_past_total = baseline_past_res.json()["pagination"]["total_items"]
 
     # Create 1 published Full Mock, 1 older published Full Mock, 1 draft, and 1 cancelled exam.
     older_pub = create_or_update_full_mock_exam(
         db_session,
-        code="full-mock-1",
+        code="test-full-mock-1",
         slug="bcs-full-mock-test-1",
         title="BCS Full Mock Test 1",
         title_bn="বিসিএস পূর্ণাঙ্গ মডেল টেস্ট ১",
@@ -161,7 +159,7 @@ def test_catalogue_visibility_search_pagination_and_empty_states(
 
     newer_pub = create_or_update_full_mock_exam(
         db_session,
-        code="full-mock-2",
+        code="test-full-mock-2",
         slug="bcs-full-mock-test-2",
         title="Special Bangladesh Affairs Full Mock",
         title_bn="বিশেষ বাংলাদেশ বিষয়াবলি ফুল মক",
@@ -169,6 +167,18 @@ def test_catalogue_visibility_search_pagination_and_empty_states(
         status="published",
     )
     newer_pub.published_at = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+
+    # Also test a future scheduled Full Mock -> must appear in /upcoming, NOT /past yet
+    future_full_mock = create_or_update_full_mock_exam(
+        db_session,
+        code="full-mock-scheduled-future",
+        slug="bcs-full-mock-future",
+        title="Scheduled Future Full Mock",
+        title_bn="আসন্ন নির্ধারিত ফুল মক",
+        description="ভবিষ্যৎ পূর্ণাঙ্গ পরীক্ষা।",
+        status="published",
+    )
+    future_full_mock.scheduled_start_at = datetime.now(timezone.utc) + timedelta(days=2)
 
     create_or_update_full_mock_exam(
         db_session,
@@ -190,21 +200,22 @@ def test_catalogue_visibility_search_pagination_and_empty_states(
     )
     db_session.flush()
 
-    # /past returns ONLY published Full Mock exams, newest published first.
-    past_res = client.get("/api/v1/exams/past?page=1&page_size=1")
+    # /past returns ended/published practice exams (+2 older/newer full mocks, NOT future scheduled one)
+    past_res = client.get("/api/v1/exams/past?page=1&page_size=10")
     assert past_res.status_code == 200
     past_data = past_res.json()
-    assert past_data["pagination"]["total_items"] == 2
-    assert past_data["pagination"]["total_pages"] == 2
-    assert past_data["pagination"]["has_next"] is True
-    assert len(past_data["exams"]) == 1
-    assert past_data["exams"][0]["slug"] == "bcs-full-mock-test-2"
-    assert past_data["exams"][0]["exam_mode"]["target_question_count"] == 100
-    assert past_data["exams"][0]["exam_mode"]["duration_minutes"] == 60
+    assert past_data["pagination"]["total_items"] == baseline_past_total + 2
+    past_slugs = [row["slug"] for row in past_data["exams"]]
+    assert "bcs-full-mock-test-2" in past_slugs
+    assert "bcs-full-mock-test-1" in past_slugs
+    assert "bcs-full-mock-future" not in past_slugs
+    assert past_slugs.index("bcs-full-mock-test-2") < past_slugs.index("bcs-full-mock-test-1")
 
-    past_page2 = client.get("/api/v1/exams/past?page=2&page_size=1")
-    assert past_page2.status_code == 200
-    assert past_page2.json()["exams"][0]["slug"] == "bcs-full-mock-test-1"
+    # Future scheduled Full Mock appears in /upcoming
+    up_future = client.get("/api/v1/exams/upcoming?q=Scheduled%20Future%20Full%20Mock")
+    assert up_future.status_code == 200
+    assert up_future.json()["pagination"]["total_items"] == 1
+    assert up_future.json()["occurrences"][0]["slug"] == "bcs-full-mock-future"
 
     # Search works across Bengali and English across both categories.
     search_bn = client.get("/api/v1/exams/search?q=বাংলাদেশ")

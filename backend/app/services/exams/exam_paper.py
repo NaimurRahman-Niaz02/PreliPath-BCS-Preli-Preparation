@@ -75,6 +75,39 @@ def get_prepared_paper_rows(
     )
 
 
+def has_dated_frozen_paper(
+    db: Session,
+    exam_id: Any,
+    occurrence_date: date,
+) -> bool:
+    """Return True only when an explicit dated ExamQuestion paper exists for `occurrence_date`."""
+    count = int(
+        db.scalar(
+            select(func.count(ExamQuestion.id)).where(
+                ExamQuestion.exam_id == exam_id,
+                ExamQuestion.occurrence_date == occurrence_date,
+            )
+        )
+        or 0
+    )
+    return count > 0
+
+
+def list_dated_frozen_paper_dates(db: Session, exam_id: Any) -> list[date]:
+    """Return distinct dated occurrence_dates that have frozen ExamQuestion rows."""
+    return list(
+        db.scalars(
+            select(ExamQuestion.occurrence_date)
+            .where(
+                ExamQuestion.exam_id == exam_id,
+                ExamQuestion.occurrence_date.is_not(None),
+            )
+            .distinct()
+            .order_by(ExamQuestion.occurrence_date.desc())
+        ).all()
+    )
+
+
 def count_prepared_paper_questions(
     db: Session,
     exam: Exam,

@@ -40,10 +40,10 @@ export default function ProtectedRoute({ children, allowedRoles = null }) {
             এই পৃষ্ঠাটি দেখার জন্য আপনার অ্যাকাউন্টের প্রয়োজনীয় অনুমতি নেই।
           </p>
           <Link
-            to="/dashboard"
+            to="/"
             className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-brand-forest px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/90"
           >
-            ড্যাশবোর্ডে ফিরে যান
+            হোমে ফিরে যান
           </Link>
         </div>
       </main>

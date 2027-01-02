@@ -1,4 +1,5 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { useEffect } from 'react'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AccountPage from './pages/AccountPage'
 import AdminAIUsagePage from './pages/admin/AdminAIUsagePage'
 import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage'
@@ -25,7 +26,6 @@ import ResetPassword from './pages/authentication/ResetPassword'
 import VerifyEmail from './pages/authentication/VerifyEmail'
 import CheckoutPage from './pages/CheckoutPage'
 import ComingSoonPage from './pages/ComingSoonPage'
-import DashboardPage from './pages/DashboardPage'
 import ExamAttemptPage from './pages/ExamAttemptPage'
 import ExamDetailsPage from './pages/ExamDetailsPage'
 import ExamHistoryPage from './pages/ExamHistoryPage'
@@ -34,6 +34,7 @@ import ExamResultPage from './pages/ExamResultPage'
 import LandingPage from './pages/LandingPage'
 import MistakeVaultItemPage from './pages/MistakeVaultItemPage'
 import MistakeVaultPage from './pages/MistakeVaultPage'
+import MistakeVaultPracticePage from './pages/MistakeVaultPracticePage'
 import PastExamsPage from './pages/PastExamsPage'
 import PlansPage from './pages/PlansPage'
 import PracticePage from './pages/PracticePage'
@@ -43,9 +44,23 @@ import UpcomingExamsPage from './pages/UpcomingExamsPage'
 import ProtectedRoute from './routes/ProtectedRoute'
 import PublicOnlyRoute from './routes/PublicOnlyRoute'
 
+function ScrollToTop() {
+  const { pathname, search, hash } = useLocation()
+
+  useEffect(() => {
+    if (hash || typeof window === 'undefined') {
+      return
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' })
+  }, [pathname, search, hash])
+
+  return null
+}
+
 export default function App() {
   return (
     <BrowserRouter>
+      <ScrollToTop />
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/plans" element={<PlansPage />} />
@@ -85,6 +100,14 @@ export default function App() {
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <MistakeVaultPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/mistake-vault/practice"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <MistakeVaultPracticePage />
             </ProtectedRoute>
           }
         />
@@ -134,15 +157,7 @@ export default function App() {
         <Route path="/reset-password" element={<ResetPassword />} />
 
         <Route
-          path="/dashboard"
-          element={
-            <ProtectedRoute allowedRoles={['student', 'admin']}>
-              <DashboardPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/dashboard/ai-analysis"
+          path="/ai-analysis"
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <AIAnalysisPage />
@@ -150,7 +165,7 @@ export default function App() {
           }
         />
         <Route
-          path="/dashboard/ai-study-plan"
+          path="/ai-study-plan"
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <AIStudyPlanPage />
@@ -175,6 +190,14 @@ export default function App() {
         />
         <Route
           path="/checkout/:checkoutId"
+          element={
+            <ProtectedRoute allowedRoles={['student', 'admin']}>
+              <CheckoutPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/checkout/:checkoutId/payment"
           element={
             <ProtectedRoute allowedRoles={['student', 'admin']}>
               <CheckoutPage />

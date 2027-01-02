@@ -364,7 +364,6 @@ export default function ExamAttemptPage() {
           <ExamProgress
             answeredCount={attempt?.answered_count || 0}
             unansweredCount={attempt?.unanswered_count || 0}
-            markedCount={attempt?.marked_for_review_count || 0}
             paletteOpen={paletteOpen}
             onTogglePalette={() => setPaletteOpen((prev) => !prev)}
           />
@@ -413,7 +412,6 @@ export default function ExamAttemptPage() {
                     disabled={isSubmitting || isAutoExpiring}
                     saveError={questionErrors[question.id] || ''}
                     onSelectOrDeselect={handleSelectOrDeselect}
-                    onToggleReview={handleToggleReview}
                     onRetrySave={handleRetrySave}
                   />
                 ))}
@@ -454,7 +452,6 @@ export default function ExamAttemptPage() {
         totalQuestions={attempt?.actual_question_count || 0}
         answeredCount={attempt?.answered_count || 0}
         unansweredCount={attempt?.unanswered_count || 0}
-        markedCount={attempt?.marked_for_review_count || 0}
         isSubmitting={isSubmitting}
         submitError={submitError}
         onCancel={() => {

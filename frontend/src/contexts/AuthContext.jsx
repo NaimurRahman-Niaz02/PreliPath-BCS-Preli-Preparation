@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react'
 import { configureAuthClient } from '../services/api/apiClient'
+import { clearCachedMySubscription } from '../services/api/subscriptionService'
 import { AUTH_STATUS, AuthServiceError } from '../services/auth/authAdapter'
 import {
   authService,
@@ -37,6 +38,7 @@ export function AuthProvider({ children }) {
 
   const clearSessionState = useCallback((nextStatus = AUTH_STATE.UNAUTHENTICATED) => {
     accessTokenRef.current = null
+    clearCachedMySubscription()
     setUser(null)
     setAuthStatus(nextStatus)
   }, [])
@@ -65,6 +67,7 @@ export function AuthProvider({ children }) {
     }
 
     setPendingVerification(null)
+    clearCachedMySubscription()
     setUser(resolvedUser)
     setAuthStatus(AUTH_STATE.AUTHENTICATED)
     return resolvedUser

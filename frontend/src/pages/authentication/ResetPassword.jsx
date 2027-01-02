@@ -101,7 +101,7 @@ export default function ResetPassword() {
       })
       setTokenState('success')
       window.setTimeout(() => {
-        navigate('/dashboard', { replace: true })
+        navigate('/', { replace: true })
       }, 900)
     } catch (error) {
       if (error instanceof AuthServiceError) {
@@ -138,13 +138,13 @@ export default function ResetPassword() {
             আপনার পাসওয়ার্ড সফলভাবে পরিবর্তন হয়েছে!
           </h1>
           <p className="text-sm text-app-muted">
-            আপনি স্বয়ংক্রিয়ভাবে লগইন হয়েছেন। ড্যাশবোর্ডে নিয়ে যাওয়া হচ্ছে...
+            আপনি স্বয়ংক্রিয়ভাবে লগইন হয়েছেন। হোম পেজে নিয়ে যাওয়া হচ্ছে...
           </p>
           <Link
-            to="/dashboard"
+            to="/"
             className="inline-flex min-h-[46px] w-full items-center justify-center rounded-xl bg-brand-forest px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/92"
           >
-            ড্যাশবোর্ডে যান
+            হোম পেজে যান
           </Link>
         </div>
       </AuthLayout>

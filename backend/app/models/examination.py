@@ -237,7 +237,9 @@ class ExamAttempt(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "exam_id",
             "occurrence_date",
             unique=True,
-            postgresql_where=text("occurrence_date IS NOT NULL AND status != 'cancelled'"),
+            postgresql_where=text(
+                "occurrence_date IS NOT NULL AND status IN ('submitted', 'auto_submitted')"
+            ),
         ),
     )
 

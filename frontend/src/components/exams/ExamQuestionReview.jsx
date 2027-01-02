@@ -45,14 +45,9 @@ export default function ExamQuestionReview({ questions = [] }) {
             className="rounded-xl border border-app-border bg-app-surface p-4 sm:p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="inline-flex items-center rounded-md bg-brand-maroon px-2.5 py-1 text-xs font-semibold text-white">
-                  প্রশ্ন {toBanglaDigits(item.position)}
-                </span>
-                <span className="rounded-md border border-app-border bg-app-bg px-2 py-0.5 text-xs font-medium text-app-muted">
-                  {item.subject_name} • {item.topic_name}
-                </span>
-              </div>
+              <span className="inline-flex items-center rounded-md bg-brand-maroon px-2.5 py-1 text-xs font-semibold text-white">
+                প্রশ্ন {toBanglaDigits(item.position)}
+              </span>
 
               <div className="flex items-center gap-2">
                 <span
@@ -62,7 +57,10 @@ export default function ExamQuestionReview({ questions = [] }) {
                   <span>{meta.label}</span>
                 </span>
                 <span className="text-xs font-bold text-app-text">
-                  নম্বর: {Number(item.awarded_marks) > 0 ? `+${formatScoreBangla(item.awarded_marks)}` : formatScoreBangla(item.awarded_marks)}
+                  নম্বর:{' '}
+                  {Number(item.awarded_marks) > 0
+                    ? `+${formatScoreBangla(item.awarded_marks)}`
+                    : formatScoreBangla(item.awarded_marks)}
                 </span>
               </div>
             </div>
@@ -103,10 +101,31 @@ export default function ExamQuestionReview({ questions = [] }) {
               })}
             </div>
 
-            {item.explanation ? (
-              <div className="mt-3 rounded-lg border border-brand-sage/35 bg-brand-cream/40 p-3 text-sm leading-relaxed text-app-text">
-                <strong className="text-brand-maroon">ব্যাখ্যা: </strong>
-                {item.explanation}
+            {(item.subject_name || item.topic_name || item.explanation) ? (
+              <div className="mt-3 space-y-1.5 rounded-lg border border-brand-sage/35 bg-brand-cream/40 p-3 text-sm leading-relaxed text-app-text">
+                {(item.subject_name || item.topic_name) ? (
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-app-muted sm:text-sm">
+                    {item.subject_name ? (
+                      <span>
+                        <strong className="text-brand-forest">বিষয়: </strong>
+                        {item.subject_name}
+                      </span>
+                    ) : null}
+                    {item.topic_name ? (
+                      <span>
+                        <strong className="text-brand-forest">টপিক: </strong>
+                        {item.topic_name}
+                      </span>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                {item.explanation ? (
+                  <p>
+                    <strong className="text-brand-maroon">ব্যাখ্যা: </strong>
+                    {item.explanation}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </article>

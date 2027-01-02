@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, BookOpen, RefreshCw } from 'lucide-react'
+import { BookOpen, RefreshCw } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import PublicLayout from '../components/layout/PublicLayout'
 import BackToTopButton from '../components/practice/BackToTopButton'
@@ -20,17 +20,9 @@ import {
   toBanglaDigits,
 } from '../utils/practiceFormat'
 import {
-  getReadingFontSize,
   getReadingPosition,
-  saveReadingFontSize,
   saveReadingPosition,
 } from '../utils/readingPosition'
-
-const FONT_OPTIONS = [
-  { key: 'compact', label: 'ছোট', sampleClass: 'text-xs' },
-  { key: 'normal', label: 'মাঝারি', sampleClass: 'text-sm' },
-  { key: 'large', label: 'বড়', sampleClass: 'text-base' },
-]
 
 export default function SubjectQuestionsPage() {
   const { subjectSlug } = useParams()
@@ -57,7 +49,6 @@ export default function SubjectQuestionsPage() {
   const [savedPosition, setSavedPosition] = useState(null)
   const [bannerDismissed, setBannerDismissed] = useState(false)
 
-  const [fontSize, setFontSize] = useState(() => getReadingFontSize())
   const [optionStatuses, setOptionStatuses] = useState({})
   const [checkingByQuestion, setCheckingByQuestion] = useState({})
   const [revealedAnswers, setRevealedAnswers] = useState({})
@@ -311,11 +302,6 @@ export default function SubjectQuestionsPage() {
     }
   }
 
-  const handleFontChange = (nextSize) => {
-    const saved = saveReadingFontSize(nextSize)
-    setFontSize(saved)
-  }
-
   const handleRequestAI = async (questionId) => {
     const selectedAnswer = checkedOptionByQuestion[questionId]
     if (!selectedAnswer || aiInFlightRef.current.has(questionId)) {
@@ -405,60 +391,24 @@ export default function SubjectQuestionsPage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-4xl px-4 py-5 sm:px-6 sm:py-7">
-        <div className="mb-4 rounded-xl border border-app-border bg-app-surface p-3.5 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Link
-              to="/practice"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-app-border bg-app-bg px-3 py-1.5 text-xs font-semibold text-app-text transition-colors hover:border-brand-forest hover:text-brand-forest sm:text-sm"
-            >
-              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              <span>সব বিষয়</span>
-            </Link>
+        <header className="mb-5 text-center">
+          <h1 className="text-xl font-bold text-app-text sm:text-2xl">
+            {subject ? subject.name_bn || subject.name : 'বিষয়ভিত্তিক অনুশীলন'}
+          </h1>
+          {subject?.name_bn && subject?.name && subject.name !== subject.name_bn ? (
+            <p className="mt-0.5 text-xs text-app-muted sm:text-sm">{subject.name}</p>
+          ) : null}
 
-            <div className="flex items-center gap-1 rounded-lg border border-app-border bg-app-bg p-0.5">
-              {FONT_OPTIONS.map((option) => {
-                const active = fontSize === option.key
-                return (
-                  <button
-                    key={option.key}
-                    type="button"
-                    onClick={() => handleFontChange(option.key)}
-                    aria-pressed={active}
-                    title={`লেখার আকার: ${option.label}`}
-                    className={`rounded-md px-2 py-1 font-semibold transition-colors ${option.sampleClass} ${
-                      active
-                        ? 'bg-brand-forest text-white'
-                        : 'text-app-muted hover:text-app-text'
-                    }`}
-                  >
-                    অ
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          <div className="mt-3 flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-            <div>
-              <h1 className="text-xl font-bold text-app-text sm:text-2xl">
-                {subject ? subject.name_bn || subject.name : 'বিষয়ভিত্তিক অনুশীলন'}
-              </h1>
-              {subject?.name_bn && subject?.name && subject.name !== subject.name_bn ? (
-                <p className="text-xs text-app-muted sm:text-sm">{subject.name}</p>
-              ) : null}
-            </div>
-
-            {pagination ? (
-              <p className="text-xs font-semibold text-brand-maroon sm:text-sm">
-                {pagination.total_questions > 0
-                  ? `প্রশ্ন ${toBanglaDigits(pagination.range_start)}–${toBanglaDigits(
-                      pagination.range_end
-                    )} / মোট ${toBanglaDigits(pagination.total_questions)}টি`
-                  : 'মোট ০টি প্রশ্ন'}
-              </p>
-            ) : null}
-          </div>
-        </div>
+          {pagination ? (
+            <p className="mt-1 text-xs font-semibold text-brand-maroon sm:text-sm">
+              {pagination.total_questions > 0
+                ? `প্রশ্ন ${toBanglaDigits(pagination.range_start)}–${toBanglaDigits(
+                    pagination.range_end
+                  )} / মোট ${toBanglaDigits(pagination.total_questions)}টি`
+                : 'মোট ০টি প্রশ্ন'}
+            </p>
+          ) : null}
+        </header>
 
         <div className="space-y-4">
           {showResumeBanner ? (
@@ -476,7 +426,6 @@ export default function SubjectQuestionsPage() {
               if (searchError) setSearchError('')
             }}
             onSubmit={handleNumberSearchSubmit}
-            totalQuestions={pagination?.total_questions || 0}
             errorMessage={searchError}
             isSearching={isSearchingNumber}
           />
@@ -532,7 +481,6 @@ export default function SubjectQuestionsPage() {
                   isRevealingAnswer={Boolean(revealingByQuestion[question.id])}
                   isHighlighted={highlightedNumber === question.question_number}
                   cardError={cardErrors[question.id] || ''}
-                  fontSize={fontSize}
                   checkedOption={checkedOptionByQuestion[question.id] || null}
                   aiState={aiStateByQuestion[question.id] || null}
                   onCheckOption={handleCheckOption}

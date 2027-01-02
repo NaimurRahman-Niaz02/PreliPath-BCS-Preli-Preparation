@@ -198,6 +198,8 @@ test('redesigned Anushilon components render Bangla reading UI cleanly', async (
       React.createElement(SubjectSearchBar, { value: 'বাংলা', onChange: () => {} })
     )
     assert.ok(searchHtml.includes('বিষয় খুঁজুন...'))
+    assert.ok(searchHtml.includes('type="text"'))
+    assert.ok(!searchHtml.includes('type="search"'))
 
     const gridHtml = renderToStaticMarkup(
       React.createElement(
@@ -228,10 +230,10 @@ test('redesigned Anushilon components render Bangla reading UI cleanly', async (
         value: '',
         onChange: () => {},
         onSubmit: () => {},
-        totalQuestions: 150,
       })
     )
     assert.ok(numSearchHtml.includes('প্রশ্ন নম্বর লিখুন (যেমন: ৮১)'))
+    assert.ok(!numSearchHtml.includes('সরাসরি যেতে পারবেন'))
 
     const resumeHtml = renderToStaticMarkup(
       React.createElement(ResumeReadingBanner, {
@@ -263,7 +265,8 @@ test('redesigned Anushilon components render Bangla reading UI cleanly', async (
         onToggleAnswer: () => {},
       })
     )
-    assert.ok(cardWrongOnlyHtml.includes('ভুল উত্তর'))
+    assert.ok(!cardWrongOnlyHtml.includes('ভুল উত্তর'))
+    assert.ok(!cardWrongOnlyHtml.includes('সঠিক উত্তর নির্বাচিত'))
     assert.ok(cardWrongOnlyHtml.includes('উত্তর দেখুন'))
     assert.ok(!cardWrongOnlyHtml.includes('সঠিক উত্তর:'))
 

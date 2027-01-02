@@ -164,23 +164,21 @@ export default function AIAnalysisPage({
   return (
     <AppShell>
       <div className="space-y-6">
-        {/* A. Page Heading */}
-        <header className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-            <div>
-              <h1 className="text-xl font-bold text-app-text sm:text-2xl">
-                তোমার প্রস্তুতির বিশ্লেষণ
-              </h1>
-              <p className="mt-1 text-sm text-app-text-secondary">
-                তোমার পরীক্ষার ফলাফল ও ভুলের খাতা বিশ্লেষণ করে দুর্বল বিষয়গুলো চিহ্নিত করো।
-              </p>
-            </div>
+        {/* A + B + C + H. Merged Page Heading, Period Filter, Stats & AI Action */}
+        <section
+          aria-label="প্রস্তুতির বিশ্লেষণ ও সামগ্রিক পরিসংখ্যান"
+          className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6"
+        >
+          <div className="flex flex-col items-center gap-4 text-center lg:flex-row lg:items-center lg:justify-between lg:text-left">
+            <h1 className="text-xl font-bold text-app-text sm:text-2xl">
+              তোমার প্রস্তুতির বিশ্লেষণ
+            </h1>
 
             {/* B. Reporting-period selector */}
             <div
               role="group"
               aria-label="বিশ্লেষণের সময়সীমা"
-              className="flex flex-wrap gap-1.5 rounded-xl border border-app-border bg-app-bg p-1"
+              className="flex flex-wrap justify-center gap-1.5 rounded-xl border border-app-border bg-app-bg p-1"
             >
               {ANALYSIS_PERIOD_OPTIONS.map((option) => {
                 const active = period === option.key
@@ -204,62 +202,123 @@ export default function AIAnalysisPage({
             </div>
           </div>
 
-          {/* H. Report generation controls */}
-          {!errorState || errorState.status === 'error' || errorState.status === 'limit_reached' ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-app-border pt-4">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-app-text-secondary">
-                {report?.generated_at ? (
-                  <span className="inline-flex items-center gap-1 rounded-lg bg-app-bg px-2.5 py-1">
-                    <Clock className="h-3.5 w-3.5 text-brand-forest" aria-hidden="true" />
-                    <span>সর্বশেষ বিশ্লেষণ: {formatAnalysisDateBn(report.generated_at)}</span>
-                  </span>
-                ) : null}
-
-                {report?.cached && !report?.is_stale ? (
-                  <span className="rounded-lg border border-brand-sage/35 bg-brand-cream/55 px-2.5 py-1 font-semibold text-brand-forest">
-                    সংরক্ষিত বিশ্লেষণ (ক্যাশ)
-                  </span>
-                ) : null}
-
-                {report?.is_stale ? (
-                  <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">
-                    নতুন পরীক্ষা বা অনুশীলনের তথ্য পাওয়া গেছে — হালনাগাদ করুন
-                  </span>
-                ) : null}
+          {!isLoadingInitial && stats && hasExamData ? (
+            <div className="mt-5 border-t border-app-border pt-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-base font-bold text-app-text sm:text-lg">
+                  সামগ্রিক পরীক্ষার ফলাফল
+                </h2>
+                <TrendBadge
+                  trendStatus={stats.trend_status}
+                  deltaPp={stats.accuracy_delta_pp}
+                />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                {hasExamData ? (
-                  <button
-                    type="button"
-                    disabled={isGenerating || isLoadingInitial}
-                    onClick={() =>
-                      handleGenerateAnalysis({
-                        forceRefresh: hasSavedAnalysis && !report?.is_stale,
-                      })
-                    }
-                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-brand-maroon px-4 py-2 text-xs font-semibold text-white transition hover:bg-brand-maroon/90 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
-                  >
-                    {isGenerating ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : hasSavedAnalysis ? (
-                      <RefreshCw className="h-4 w-4" aria-hidden="true" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    <span>
-                      {isGenerating
-                        ? 'AI বিশ্লেষণ তৈরি হচ্ছে...'
-                        : hasSavedAnalysis
-                          ? 'বিশ্লেষণ হালনাগাদ করুন'
-                          : 'AI বিশ্লেষণ তৈরি করুন'}
-                    </span>
-                  </button>
-                ) : null}
+              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
+                <div className="rounded-xl border border-app-border bg-app-bg p-3">
+                  <p className="text-xs text-app-muted">সম্পন্ন পরীক্ষা</p>
+                  <p className="mt-1 text-lg font-bold text-app-text">
+                    {toBanglaDigits(stats.total_exams)}টি
+                  </p>
+                </div>
+                <div className="rounded-xl border border-app-border bg-app-bg p-3">
+                  <p className="text-xs text-app-muted">মোট প্রশ্ন</p>
+                  <p className="mt-1 text-lg font-bold text-app-text">
+                    {toBanglaDigits(stats.total_questions)}টি
+                  </p>
+                </div>
+                <div className="rounded-xl border border-app-border bg-app-bg p-3">
+                  <p className="text-xs text-app-muted">সঠিক উত্তর</p>
+                  <p className="mt-1 text-lg font-bold text-brand-forest">
+                    {toBanglaDigits(stats.correct)}টি
+                  </p>
+                </div>
+                <div className="rounded-xl border border-app-border bg-app-bg p-3">
+                  <p className="text-xs text-app-muted">ভুল উত্তর</p>
+                  <p className="mt-1 text-lg font-bold text-app-error">
+                    {toBanglaDigits(stats.incorrect)}টি
+                  </p>
+                </div>
+                <div className="rounded-xl border border-app-border bg-app-bg p-3">
+                  <p className="text-xs text-app-muted">বাদ পড়া</p>
+                  <p className="mt-1 text-lg font-bold text-app-text">
+                    {toBanglaDigits(stats.unanswered)}টি
+                  </p>
+                </div>
+                <div className="rounded-xl border border-brand-forest/25 bg-brand-forest/5 p-3">
+                  <p className="text-xs text-brand-forest">সঠিকতার হার</p>
+                  <p className="mt-1 text-lg font-bold text-brand-forest">
+                    {formatPercentBn(stats.accuracy)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-brand-maroon/25 bg-brand-cream/45 p-3">
+                  <p className="text-xs text-brand-maroon">উত্তর প্রদানের হার</p>
+                  <p className="mt-1 text-lg font-bold text-brand-maroon">
+                    {formatPercentBn(stats.coverage)}
+                  </p>
+                </div>
               </div>
             </div>
           ) : null}
-        </header>
+
+          {/* H. Report generation controls */}
+          {(!errorState || errorState.status === 'error' || errorState.status === 'limit_reached') &&
+          !isLoadingInitial &&
+          hasExamData ? (
+            <div className="mt-5 flex flex-col items-center gap-3 border-t border-app-border pt-4 text-center">
+              {(report?.generated_at || (report?.cached && !report?.is_stale) || report?.is_stale) ? (
+                <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-app-text-secondary">
+                  {report?.generated_at ? (
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-app-bg px-2.5 py-1">
+                      <Clock className="h-3.5 w-3.5 text-brand-forest" aria-hidden="true" />
+                      <span>সর্বশেষ বিশ্লেষণ: {formatAnalysisDateBn(report.generated_at)}</span>
+                    </span>
+                  ) : null}
+
+                  {report?.cached && !report?.is_stale ? (
+                    <span className="rounded-lg border border-brand-sage/35 bg-brand-cream/55 px-2.5 py-1 font-semibold text-brand-forest">
+                      সংরক্ষিত বিশ্লেষণ (ক্যাশ)
+                    </span>
+                  ) : null}
+
+                  {report?.is_stale ? (
+                    <span className="rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1 font-semibold text-amber-900">
+                      নতুন পরীক্ষা বা অনুশীলনের তথ্য পাওয়া গেছে — হালনাগাদ করুন
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={isGenerating || isLoadingInitial}
+                  onClick={() =>
+                    handleGenerateAnalysis({
+                      forceRefresh: hasSavedAnalysis && !report?.is_stale,
+                    })
+                  }
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-brand-maroon px-5 py-2 text-xs font-semibold text-white transition hover:bg-brand-maroon/90 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+                >
+                  {isGenerating ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : hasSavedAnalysis ? (
+                    <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isGenerating
+                      ? 'AI বিশ্লেষণ তৈরি হচ্ছে...'
+                      : hasSavedAnalysis
+                        ? 'বিশ্লেষণ হালনাগাদ করুন'
+                        : 'AI বিশ্লেষণ তৈরি করুন'}
+                  </span>
+                </button>
+              </div>
+            </div>
+          ) : null}
+        </section>
 
         {/* Entitlement / Limit / Provider Errors */}
         {errorState?.status === 'entitlement_denied' ? (
@@ -356,72 +415,7 @@ export default function AIAnalysisPage({
           </section>
         ) : stats ? (
           <>
-            {/* C. Overall Performance Summary */}
-            <section
-              aria-label="সামগ্রিক পরীক্ষার পরিসংখ্যান"
-              className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-bold text-app-text sm:text-lg">
-                  সামগ্রিক পরীক্ষার ফলাফল (পোস্টগ্রেএসকিউএল তথ্য)
-                </h2>
-                <TrendBadge
-                  trendStatus={stats.trend_status}
-                  deltaPp={stats.accuracy_delta_pp}
-                />
-              </div>
-
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
-                <div className="rounded-xl border border-app-border bg-app-bg p-3">
-                  <p className="text-xs text-app-muted">সম্পন্ন পরীক্ষা</p>
-                  <p className="mt-1 text-lg font-bold text-app-text">
-                    {toBanglaDigits(stats.total_exams)}টি
-                  </p>
-                </div>
-                <div className="rounded-xl border border-app-border bg-app-bg p-3">
-                  <p className="text-xs text-app-muted">মোট প্রশ্ন</p>
-                  <p className="mt-1 text-lg font-bold text-app-text">
-                    {toBanglaDigits(stats.total_questions)}টি
-                  </p>
-                </div>
-                <div className="rounded-xl border border-app-border bg-app-bg p-3">
-                  <p className="text-xs text-app-muted">সঠিক উত্তর</p>
-                  <p className="mt-1 text-lg font-bold text-brand-forest">
-                    {toBanglaDigits(stats.correct)}টি
-                  </p>
-                </div>
-                <div className="rounded-xl border border-app-border bg-app-bg p-3">
-                  <p className="text-xs text-app-muted">ভুল উত্তর</p>
-                  <p className="mt-1 text-lg font-bold text-app-error">
-                    {toBanglaDigits(stats.incorrect)}টি
-                  </p>
-                </div>
-                <div className="rounded-xl border border-app-border bg-app-bg p-3">
-                  <p className="text-xs text-app-muted">বাদ পড়া</p>
-                  <p className="mt-1 text-lg font-bold text-app-text">
-                    {toBanglaDigits(stats.unanswered)}টি
-                  </p>
-                </div>
-                <div className="rounded-xl border border-brand-forest/25 bg-brand-forest/5 p-3">
-                  <p className="text-xs text-brand-forest">সঠিকতার হার (Accuracy)</p>
-                  <p className="mt-1 text-lg font-bold text-brand-forest">
-                    {formatPercentBn(stats.accuracy)}
-                  </p>
-                </div>
-                <div className="rounded-xl border border-brand-maroon/25 bg-brand-cream/45 p-3">
-                  <p className="text-xs text-brand-maroon">উত্তর প্রদানের হার (Coverage)</p>
-                  <p className="mt-1 text-lg font-bold text-brand-maroon">
-                    {formatPercentBn(stats.coverage)}
-                  </p>
-                </div>
-              </div>
-
-              <p className="mt-3 text-xs text-app-muted">
-                দ্রষ্টব্য: সঠিকতার হার (Accuracy) কেবল উত্তর দেওয়া প্রশ্নগুলোর (সঠিক + ভুল) ওপর নির্ণয় করা হয়েছে; উত্তর প্রদানের হার (Coverage) মোট প্রশ্নের কত শতাংশে উত্তর দেওয়া হয়েছে তা দেখায়। অনুশীলন (Anushilon) ইতিহাস সংরক্ষিত না থাকায় তা এই বিশ্লেষণে অন্তর্ভুক্ত নয়।
-              </p>
-            </section>
-
-            {/* AI Summary Box or Prompt to Generate */}
+            {/* AI Summary Box */}
             {analysis ? (
               <section
                 aria-label="AI সারসংক্ষেপ"
@@ -435,14 +429,78 @@ export default function AIAnalysisPage({
                   {analysis.summary}
                 </p>
               </section>
-            ) : (
-              <section className="rounded-2xl border border-dashed border-brand-maroon/35 bg-app-surface p-5 text-center sm:p-6">
-                <p className="text-sm font-medium text-app-text">
-                  এই সময়সীমার পরিসংখ্যান প্রস্তুত রয়েছে। ব্যক্তিগতকৃত AI ব্যাখ্যা ও করণীয় পেতে{' '}
-                  <strong>AI বিশ্লেষণ তৈরি করুন</strong> বাটনে ক্লিক করুন।
-                </p>
+            ) : null}
+
+            {/* G. AI Recommendations */}
+            {analysis?.recommendations?.length ? (
+              <section
+                aria-label="ব্যক্তিগতকৃত করণীয় পরামর্শ"
+                className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6"
+              >
+                <div className="flex items-center gap-2">
+                  <Award className="h-5 w-5 text-brand-forest" aria-hidden="true" />
+                  <h2 className="text-base font-bold text-app-text sm:text-lg">
+                    অগ্রাধিকারভিত্তিক করণীয় পরামর্শ
+                  </h2>
+                </div>
+
+                <div className="mt-4 space-y-3">
+                  {analysis.recommendations.map((rec, idx) => {
+                    const pMeta = PRIORITY_META[rec.priority] || PRIORITY_META.medium
+                    const subj = subjectLookup.get(rec.subject_id)
+                    const topic = rec.topic_id ? topicLookup.get(rec.topic_id) : null
+                    return (
+                      <article
+                        key={`${rec.subject_id}-${rec.topic_id || 'all'}-${idx}`}
+                        className="rounded-xl border border-app-border bg-app-bg/55 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pMeta.badgeClass}`}
+                          >
+                            {pMeta.label}
+                          </span>
+                          <span className="text-xs font-semibold text-app-muted">
+                            {subj?.subject_name || 'নির্বাচিত বিষয়'}
+                            {topic ? ` • টপিক: ${topic.topic_name}` : ''}
+                          </span>
+                        </div>
+                        <h3 className="mt-2 text-sm font-bold text-app-text sm:text-base">
+                          {rec.action}
+                        </h3>
+                        <p className="mt-1 text-xs leading-relaxed text-app-text-secondary sm:text-sm">
+                          {rec.reason}
+                        </p>
+
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <Link
+                            to={buildPracticeSubjectUrl(subj?.subject_slug)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-brand-forest px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-forest/90"
+                          >
+                            <span>
+                              {subj?.subject_name
+                                ? `${subj.subject_name} অনুশীলন`
+                                : 'অনুশীলনে যান'}
+                            </span>
+                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          </Link>
+
+                          <Link
+                            to={buildMistakeVaultFilterUrl({
+                              subjectId: rec.subject_id,
+                              topicId: rec.topic_id,
+                            })}
+                            className="inline-flex items-center gap-1 rounded-lg border border-brand-maroon/30 bg-white px-3 py-1.5 text-xs font-semibold text-brand-maroon hover:bg-brand-cream/40"
+                          >
+                            <span>ভুলের খাতায় দেখুন</span>
+                          </Link>
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
               </section>
-            )}
+            ) : null}
 
             {/* D. Subject Analysis */}
             <section aria-label="বিষয়ভিত্তিক বিশ্লেষণ" className="space-y-3">
@@ -495,9 +553,15 @@ export default function AIAnalysisPage({
                         </div>
 
                         {aiSubj?.explanation ? (
-                          <p className="mt-3 text-xs leading-relaxed text-app-text sm:text-sm">
-                            {aiSubj.explanation}
-                          </p>
+                          <div className="mt-3 rounded-xl border border-brand-maroon/25 bg-brand-cream/45 p-3">
+                            <div className="flex items-center gap-1.5 text-xs font-bold text-brand-maroon">
+                              <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>AI বিশ্লেষণ</span>
+                            </div>
+                            <p className="mt-1 text-xs leading-relaxed text-app-text sm:text-sm">
+                              {aiSubj.explanation}
+                            </p>
+                          </div>
                         ) : null}
                       </div>
 
@@ -673,77 +737,6 @@ export default function AIAnalysisPage({
                 </div>
               ) : null}
             </section>
-
-            {/* G. AI Recommendations */}
-            {analysis?.recommendations?.length ? (
-              <section
-                aria-label="ব্যক্তিগতকৃত করণীয় পরামর্শ"
-                className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6"
-              >
-                <div className="flex items-center gap-2">
-                  <Award className="h-5 w-5 text-brand-forest" aria-hidden="true" />
-                  <h2 className="text-base font-bold text-app-text sm:text-lg">
-                    অগ্রাধিকারভিত্তিক করণীয় পরামর্শ
-                  </h2>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  {analysis.recommendations.map((rec, idx) => {
-                    const pMeta = PRIORITY_META[rec.priority] || PRIORITY_META.medium
-                    const subj = subjectLookup.get(rec.subject_id)
-                    const topic = rec.topic_id ? topicLookup.get(rec.topic_id) : null
-                    return (
-                      <article
-                        key={`${rec.subject_id}-${rec.topic_id || 'all'}-${idx}`}
-                        className="rounded-xl border border-app-border bg-app-bg/55 p-4"
-                      >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${pMeta.badgeClass}`}
-                          >
-                            {pMeta.label}
-                          </span>
-                          <span className="text-xs font-semibold text-app-muted">
-                            {subj?.subject_name || 'নির্বাচিত বিষয়'}
-                            {topic ? ` • টপিক: ${topic.topic_name}` : ''}
-                          </span>
-                        </div>
-                        <h3 className="mt-2 text-sm font-bold text-app-text sm:text-base">
-                          {rec.action}
-                        </h3>
-                        <p className="mt-1 text-xs leading-relaxed text-app-text-secondary sm:text-sm">
-                          {rec.reason}
-                        </p>
-
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <Link
-                            to={buildPracticeSubjectUrl(subj?.subject_slug)}
-                            className="inline-flex items-center gap-1 rounded-lg bg-brand-forest px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-forest/90"
-                          >
-                            <span>
-                              {subj?.subject_name
-                                ? `${subj.subject_name} অনুশীলন`
-                                : 'অনুশীলনে যান'}
-                            </span>
-                            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                          </Link>
-
-                          <Link
-                            to={buildMistakeVaultFilterUrl({
-                              subjectId: rec.subject_id,
-                              topicId: rec.topic_id,
-                            })}
-                            className="inline-flex items-center gap-1 rounded-lg border border-brand-maroon/30 bg-white px-3 py-1.5 text-xs font-semibold text-brand-maroon hover:bg-brand-cream/40"
-                          >
-                            <span>ভুলের খাতায় দেখুন</span>
-                          </Link>
-                        </div>
-                      </article>
-                    )
-                  })}
-                </div>
-              </section>
-            ) : null}
           </>
         ) : null}
       </div>

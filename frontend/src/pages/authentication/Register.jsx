@@ -127,7 +127,7 @@ export default function Register() {
         return
       }
 
-      navigate('/dashboard', { replace: true })
+      navigate('/', { replace: true })
     } catch (error) {
       if (error instanceof AuthServiceError) {
         if (error.code === AUTH_STATUS.ALREADY_VERIFIED) {
@@ -176,7 +176,7 @@ export default function Register() {
           })
           return
         }
-        navigate('/dashboard', { replace: true })
+        navigate('/', { replace: true })
       } catch (error) {
         setFormError(
           error instanceof Error
@@ -193,7 +193,6 @@ export default function Register() {
   return (
     <AuthLayout
       title="আপনার প্রস্তুতির যাত্রা শুরু হোক"
-      description="PreliPath-এ অ্যাকাউন্ট তৈরি করে আপনার বিসিএস প্রস্তুতি শুরু করুন।"
       footer={
         <p>
           ইতিমধ্যেই অ্যাকাউন্ট আছে?{' '}
@@ -208,7 +207,7 @@ export default function Register() {
     >
       <AuthForm onSubmit={handleSubmit}>
         <AuthAlert variant="error" message={formError}>
-          {alreadyVerifiedEmail && (
+          {alreadyVerifiedEmail ? (
             <Link
               to="/login"
               state={{ email: alreadyVerifiedEmail }}
@@ -216,8 +215,8 @@ export default function Register() {
             >
               লগইন পৃষ্ঠায় যান
             </Link>
-          )}
-          {deliveryFailedEmail && (
+          ) : null}
+          {deliveryFailedEmail ? (
             <Link
               to="/check-email"
               state={{ email: deliveryFailedEmail }}
@@ -225,7 +224,7 @@ export default function Register() {
             >
               পুনরায় যাচাইকরণ ইমেইল পাঠান
             </Link>
-          )}
+          ) : null}
         </AuthAlert>
 
         <div className="space-y-1.5">

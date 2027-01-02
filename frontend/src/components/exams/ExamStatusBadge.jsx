@@ -3,7 +3,15 @@ export default function ExamStatusBadge({
   statusLabel = '',
   availabilityType = 'daily_scheduled',
 }) {
-  if (availabilityType === 'on_demand') {
+  if (occurrenceStatus === 'past') {
+    return (
+      <span className="inline-flex items-center rounded-md border border-brand-sage/40 bg-brand-sage/15 px-2.5 py-0.5 text-xs font-semibold text-brand-forest">
+        {statusLabel || 'অনুশীলনযোগ্য'}
+      </span>
+    )
+  }
+
+  if (availabilityType === 'on_demand' && !occurrenceStatus) {
     return (
       <span className="inline-flex items-center rounded-md border border-brand-sage/40 bg-brand-sage/15 px-2.5 py-0.5 text-xs font-semibold text-brand-forest">
         যেকোনো সময়

@@ -88,9 +88,8 @@ export async function renderGoogleSignInButton(containerElement, onIdToken, onEr
     google.accounts.id.renderButton(containerElement, {
       theme: 'outline',
       size: 'large',
-      width: Math.min(containerElement.offsetWidth || 340, 400),
+      width: Math.min(Math.max(containerElement.offsetWidth || 380, 320), 400),
       text: 'continue_with',
-      locale: 'bn',
     })
 
     return { configured: true }

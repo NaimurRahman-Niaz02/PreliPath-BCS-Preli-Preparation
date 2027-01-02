@@ -40,7 +40,7 @@ export default function HeroSection() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Link
               to="/practice"
               className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-brand-forest px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/90 focus:outline-none focus:ring-2 focus:ring-brand-forest/30"
@@ -49,12 +49,12 @@ export default function HeroSection() {
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
 
-            <a
-              href="#plans"
+            <Link
+              to="/plans"
               className="inline-flex min-h-[46px] items-center justify-center rounded-xl border border-app-border bg-app-bg px-5 py-2.5 text-sm font-semibold text-app-text transition hover:border-brand-sage hover:bg-app-surface focus:outline-none focus:ring-2 focus:ring-brand-forest/20"
             >
               প্ল্যান দেখুন
-            </a>
+            </Link>
           </div>
         </div>
       </div>

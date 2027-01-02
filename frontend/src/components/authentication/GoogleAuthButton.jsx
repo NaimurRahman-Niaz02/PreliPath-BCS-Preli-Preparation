@@ -11,6 +11,11 @@ export default function GoogleAuthButton({
   disabled = false,
 }) {
   const containerRef = useRef(null)
+  const onSuccessRef = useRef(onSuccessToken)
+  const onErrorRef = useRef(onError)
+  onSuccessRef.current = onSuccessToken
+  onErrorRef.current = onError
+
   const configured = isGoogleAuthConfigured()
   const [isLoading, setIsLoading] = useState(configured)
   const [unavailableMessage, setUnavailableMessage] = useState('')
@@ -18,7 +23,7 @@ export default function GoogleAuthButton({
   useEffect(() => {
     if (!configured) {
       setIsLoading(false)
-      return
+      return undefined
     }
 
     let active = true
@@ -27,13 +32,13 @@ export default function GoogleAuthButton({
       containerRef.current,
       (idToken) => {
         if (active) {
-          onSuccessToken(idToken)
+          onSuccessRef.current?.(idToken)
         }
       },
       (err) => {
         if (active) {
           setUnavailableMessage(err.message)
-          onError?.(err)
+          onErrorRef.current?.(err)
         }
       }
     ).finally(() => {
@@ -45,53 +50,60 @@ export default function GoogleAuthButton({
     return () => {
       active = false
     }
-  }, [configured, onError, onSuccessToken])
+  }, [configured])
 
-  if (!configured) {
-    return (
-      <div className="space-y-1.5">
-        <button
-          type="button"
-          onClick={() =>
-            setUnavailableMessage(
-              'Google সাইন-ইন এখনো কনফিগার করা হয়নি। অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড ব্যবহার করুন।'
-            )
-          }
-          disabled={disabled}
-          className="flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-app-border bg-app-bg px-4 py-2.5 text-sm font-semibold text-app-text transition hover:bg-app-border/35 disabled:cursor-not-allowed disabled:opacity-60"
-        >
-          <GoogleMark />
-          <span>Google দিয়ে চালিয়ে যান</span>
-        </button>
-
-        {unavailableMessage && (
-          <p className="text-center text-xs text-app-muted" role="status">
-            {unavailableMessage}
-          </p>
-        )}
-      </div>
-    )
-  }
+  const overlayActive = configured && !isLoading && !unavailableMessage
 
   return (
     <div className="space-y-1.5">
-      {isLoading && (
-        <div className="flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-app-border bg-app-bg text-sm text-app-muted">
-          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-          <span>Google সাইন-ইন প্রস্তুত হচ্ছে...</span>
-        </div>
-      )}
       <div
-        ref={containerRef}
-        className={`flex min-h-[44px] w-full justify-center ${
+        className={`relative min-h-[46px] w-full overflow-hidden rounded-xl ${
           disabled ? 'pointer-events-none opacity-60' : ''
         }`}
-      />
-      {unavailableMessage && (
-        <p className="text-center text-xs text-app-error" role="alert">
+      >
+        <button
+          type="button"
+          onClick={() => {
+            if (!configured) {
+              setUnavailableMessage(
+                'Google সাইন-ইন এখনো কনফিগার করা হয়নি। অনুগ্রহ করে ইমেইল ও পাসওয়ার্ড ব্যবহার করুন।'
+              )
+            }
+          }}
+          disabled={disabled || isLoading}
+          className="flex min-h-[46px] w-full cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-app-border bg-app-surface px-4 py-2.5 text-sm font-semibold text-app-text transition hover:bg-app-bg disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {isLoading ? (
+            <Loader2 className="h-4 w-4 animate-spin text-app-muted" aria-hidden="true" />
+          ) : (
+            <GoogleMark />
+          )}
+          <span>Continue with Google</span>
+        </button>
+
+        {configured ? (
+          <div
+            ref={containerRef}
+            aria-hidden="true"
+            className={
+              overlayActive
+                ? 'absolute inset-0 z-10 flex items-center justify-center overflow-hidden opacity-[0.001]'
+                : 'pointer-events-none absolute inset-0 overflow-hidden opacity-0'
+            }
+          />
+        ) : null}
+      </div>
+
+      {unavailableMessage ? (
+        <p
+          className={`text-center text-xs ${
+            configured ? 'text-app-error' : 'text-app-muted'
+          }`}
+          role={configured ? 'alert' : 'status'}
+        >
           {unavailableMessage}
         </p>
-      )}
+      ) : null}
     </div>
   )
 }

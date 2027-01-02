@@ -26,7 +26,7 @@ export default function Login() {
   const fromLocation = location.state?.from
   const destinationPath = fromLocation?.pathname
     ? `${fromLocation.pathname}${fromLocation.search || ''}`
-    : '/dashboard'
+    : '/'
 
   const validateForm = () => {
     const errors = {}
@@ -111,7 +111,6 @@ export default function Login() {
   return (
     <AuthLayout
       title="আবার ফিরে আসায় স্বাগতম"
-      description="আপনার PreliPath অ্যাকাউন্টে লগইন করে বিসিএস প্রস্তুতি চালিয়ে যান।"
       footer={
         <p>
           নতুন অ্যাকাউন্ট খুলতে চান?{' '}

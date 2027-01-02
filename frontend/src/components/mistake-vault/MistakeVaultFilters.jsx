@@ -14,14 +14,10 @@ export default function MistakeVaultFilters({
   onClearSearch,
   subjects = [],
   selectedSubjectId = '',
-  selectedTopicId = '',
   selectedSort = 'recently_attempted',
   onChangeSubject,
-  onChangeTopic,
   onChangeSort,
 }) {
-  const activeSubject = subjects.find((s) => s.id === selectedSubjectId) || null
-  const availableTopics = activeSubject ? activeSubject.topics || [] : []
 
   return (
     <section aria-label="অনুসন্ধান ও ফিল্টার" className="space-y-3">
@@ -38,7 +34,7 @@ export default function MistakeVaultFilters({
             aria-hidden="true"
           />
           <input
-            type="search"
+            type="text"
             value={searchInput}
             onChange={(event) => onSearchInputChange(event.target.value)}
             placeholder="প্রশ্ন খুঁজুন..."
@@ -66,7 +62,7 @@ export default function MistakeVaultFilters({
         </button>
       </form>
 
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         <div>
           <label htmlFor="mv-subject-filter" className="mb-1 block text-xs font-medium text-app-muted">
             বিষয়
@@ -81,26 +77,6 @@ export default function MistakeVaultFilters({
             {subjects.map((subject) => (
               <option key={subject.id} value={subject.id}>
                 {subject.name_bn || subject.name}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label htmlFor="mv-topic-filter" className="mb-1 block text-xs font-medium text-app-muted">
-            টপিক
-          </label>
-          <select
-            id="mv-topic-filter"
-            value={selectedTopicId}
-            disabled={!selectedSubjectId || availableTopics.length === 0}
-            onChange={(event) => onChangeTopic(event.target.value)}
-            className="w-full rounded-xl border border-app-border bg-app-surface px-3 py-2 text-sm text-app-text focus:border-brand-forest focus:outline-none disabled:bg-app-bg disabled:text-app-muted"
-          >
-            <option value="">সব টপিক</option>
-            {availableTopics.map((topic) => (
-              <option key={topic.id} value={topic.id}>
-                {topic.name_bn || topic.name}
               </option>
             ))}
           </select>

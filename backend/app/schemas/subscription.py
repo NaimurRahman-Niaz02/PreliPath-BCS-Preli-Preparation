@@ -96,7 +96,7 @@ class CheckoutSessionResponse(BaseModel):
     checkout_expires_at: datetime | None = None
     completed_at: datetime | None = None
     created_at: datetime
-    notice_bn: str = "ডেমো চেকআউট — কোনো বাস্তব অর্থপ্রদান প্রক্রিয়া করা হবে না।"
+    notice_bn: str = "সাবস্ক্রিপশন নিশ্চিত হলে সাথে সাথেই আপনার প্রো সুবিধা চালু হয়ে যাবে।"
 
 
 class CheckoutConfirmResponse(BaseModel):

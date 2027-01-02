@@ -15,9 +15,19 @@ import {
   computeServerOffsetMs,
   formatDhakaDate,
   formatLocalTimeBangla,
-  formatMarksRule,
   toBanglaDigits,
 } from '../../utils/examFormat'
+
+function formatFullClockHMS(secondsRemaining) {
+  const total = Math.max(0, Math.floor(Number(secondsRemaining) || 0))
+  const hours = Math.floor(total / 3600)
+  const mins = Math.floor((total % 3600) / 60)
+  const secs = total % 60
+  const hh = String(hours).padStart(2, '0')
+  const mm = String(mins).padStart(2, '0')
+  const ss = String(secs).padStart(2, '0')
+  return toBanglaDigits(`${hh}:${mm}:${ss}`)
+}
 
 export default function TodaysExamSection({ initialOverview = null }) {
   const [overview, setOverview] = useState(initialOverview)
@@ -66,7 +76,7 @@ export default function TodaysExamSection({ initialOverview = null }) {
       ? 'লোড হচ্ছে...'
       : 'নির্ধারিত সময়সূচি নেই'
 
-  const countdownLabel = nextExam
+  const countdownState = nextExam
     ? computeLiveCountdown(
         {
           startsAtUtc: nextExam.starts_at_utc,
@@ -77,7 +87,15 @@ export default function TodaysExamSection({ initialOverview = null }) {
         },
         serverOffsetMs,
         tickNow
-      ).label
+      )
+    : null
+
+  const countdownLabel = countdownState
+    ? countdownState.phase === 'ended'
+      ? '০০:০০:০০'
+      : countdownState.phase === 'started'
+        ? `চলমান (${formatFullClockHMS(countdownState.secondsRemaining)})`
+        : formatFullClockHMS(countdownState.secondsRemaining)
     : isLoading
       ? 'লোড হচ্ছে...'
       : '—'
@@ -87,7 +105,7 @@ export default function TodaysExamSection({ initialOverview = null }) {
     : 'পরীক্ষা পেজ দেখুন'
 
   const marksLabel = mode
-    ? `${toBanglaDigits(mode.target_question_count)} নম্বর (${formatMarksRule(mode)})`
+    ? `${toBanglaDigits(mode.target_question_count)} নম্বর`
     : 'পরীক্ষা পেজ দেখুন'
 
   const targetHref = nextExam ? buildExamDetailsPath(nextExam) : '/exams'
@@ -96,12 +114,12 @@ export default function TodaysExamSection({ initialOverview = null }) {
     <section className="py-10 sm:py-12">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="rounded-2xl border border-brand-maroon/25 bg-app-surface p-5 shadow-xs sm:p-7">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-app-border pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="text-xl font-bold text-brand-maroon sm:text-2xl">
-                {nextExam ? nextExam.title_bn || 'আজকের পরীক্ষা' : 'আজকের পরীক্ষা'}
+              <h2 className="text-lg font-bold leading-snug text-brand-maroon whitespace-nowrap sm:text-2xl">
+                {nextExam ? nextExam.title_bn || 'দৈনিক কুইক কমিউট' : 'দৈনিক কুইক কমিউট'}
               </h2>
-              <p className="mt-0.5 text-xs text-app-muted sm:text-sm">
+              <p className="mt-1 text-xs text-app-muted sm:text-sm">
                 নির্ধারিত দৈনিক মডেল টেস্ট সময়সূচি ও মানবণ্টন
               </p>
             </div>
@@ -128,35 +146,35 @@ export default function TodaysExamSection({ initialOverview = null }) {
             </div>
           </div>
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-app-border bg-app-bg p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-app-muted">
+          <div className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <div className="col-span-2 flex flex-col items-center justify-center rounded-xl border border-app-border bg-app-bg p-3.5 text-center lg:col-span-1">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-app-muted">
                 <Calendar className="h-4 w-4 text-brand-forest" aria-hidden="true" />
                 <span>তারিখ</span>
               </div>
               <p className="mt-1.5 text-sm font-bold text-app-text">{dateLabel}</p>
             </div>
 
-            <div className="rounded-xl border border-app-border bg-app-bg p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-app-muted">
+            <div className="col-span-2 flex flex-col items-center justify-center rounded-xl border border-app-border bg-app-bg p-3.5 text-center lg:col-span-1">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-app-muted">
                 <Timer className="h-4 w-4 text-brand-maroon" aria-hidden="true" />
                 <span>শুরু হতে বাকি</span>
               </div>
-              <p className="mt-1.5 text-sm font-bold text-brand-maroon">
+              <p className="mt-1.5 font-mono text-sm font-bold tracking-wider text-brand-maroon sm:text-base">
                 {countdownLabel}
               </p>
             </div>
 
-            <div className="rounded-xl border border-app-border bg-app-bg p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-app-muted">
+            <div className="col-span-1 flex flex-col items-center justify-center rounded-xl border border-app-border bg-app-bg p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-app-muted">
                 <Clock className="h-4 w-4 text-brand-forest" aria-hidden="true" />
-                <span>পরীক্ষার সময়কাল</span>
+                <span>সময়</span>
               </div>
               <p className="mt-1.5 text-sm font-bold text-app-text">{durationLabel}</p>
             </div>
 
-            <div className="rounded-xl border border-app-border bg-app-bg p-3.5">
-              <div className="flex items-center gap-2 text-xs font-semibold text-app-muted">
+            <div className="col-span-1 flex flex-col items-center justify-center rounded-xl border border-app-border bg-app-bg p-3.5 text-center">
+              <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-app-muted">
                 <Award className="h-4 w-4 text-brand-forest" aria-hidden="true" />
                 <span>পূর্ণমান</span>
               </div>
@@ -171,9 +189,7 @@ export default function TodaysExamSection({ initialOverview = null }) {
             />
             <p>
               <strong className="text-brand-maroon">নোট:</strong>{' '}
-              {nextExam
-                ? `${nextExam.description} সকল আসন্ন ও পূর্ণাঙ্গ মডেল টেস্ট দেখতে পরীক্ষা পেজে যান।`
-                : 'নির্ধারিত দৈনিক পরীক্ষা ও পূর্ণাঙ্গ মডেল টেস্টের সময়সূচি দেখতে পরীক্ষা পেজে যান।'}
+              বিষয়সমূহ: সকল টপিক — বাংলা, ইংরেজি, বাংলাদেশ ও আন্তর্জাতিক বিষয়াবলি, বিজ্ঞান ও মানসিক দক্ষতা।
             </p>
           </div>
         </div>

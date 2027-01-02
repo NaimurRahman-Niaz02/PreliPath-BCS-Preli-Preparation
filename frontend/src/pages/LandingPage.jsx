@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import HeroSection from '../components/landing/HeroSection'
 import HowItWorksSection from '../components/landing/HowItWorksSection'
 import PlatformFeaturesSection from '../components/landing/PlatformFeaturesSection'
@@ -9,14 +8,14 @@ import TodaysExamSection from '../components/landing/TodaysExamSection'
 import PublicLayout from '../components/layout/PublicLayout'
 import { useAuth } from '../hooks/useAuth'
 import {
-  createCheckout,
+  getCachedMySubscription,
   getMySubscription,
   getSubscriptionPlans,
 } from '../services/api/subscriptionService'
 
 export default function LandingPage() {
-  const navigate = useNavigate()
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, user } = useAuth()
+  const userId = user?.id ?? null
 
   const [plans, setPlans] = useState([])
   const [simulatedCheckoutEnabled, setSimulatedCheckoutEnabled] = useState(true)
@@ -24,10 +23,15 @@ export default function LandingPage() {
   const [isLoadingPlans, setIsLoadingPlans] = useState(true)
   const [plansError, setPlansError] = useState('')
 
-  const [subscriptionStatus, setSubscriptionStatus] = useState(null)
-  const [isLoadingSubscription, setIsLoadingSubscription] = useState(false)
-  const [isCreatingCheckout, setIsCreatingCheckout] = useState(false)
-  const [checkoutError, setCheckoutError] = useState('')
+  const initialCachedSubscription = isAuthenticated
+    ? getCachedMySubscription(userId)
+    : null
+  const [subscriptionStatus, setSubscriptionStatus] = useState(
+    initialCachedSubscription
+  )
+  const [isLoadingSubscription, setIsLoadingSubscription] = useState(
+    Boolean(isAuthenticated && !initialCachedSubscription)
+  )
 
   const loadPlans = useCallback(async () => {
     setIsLoadingPlans(true)
@@ -57,9 +61,15 @@ export default function LandingPage() {
       setIsLoadingSubscription(false)
       return undefined
     }
+    const existingCache = getCachedMySubscription(userId)
+    if (existingCache) {
+      setSubscriptionStatus(existingCache)
+      setIsLoadingSubscription(false)
+      return undefined
+    }
     let active = true
     setIsLoadingSubscription(true)
-    getMySubscription()
+    getMySubscription({ cacheUserId: userId })
       .then((data) => {
         if (active) {
           setSubscriptionStatus(data)
@@ -78,34 +88,7 @@ export default function LandingPage() {
     return () => {
       active = false
     }
-  }, [isAuthenticated])
-
-  const handleSelectPro = async (billingCycle) => {
-    setCheckoutError('')
-    const chosenCycle = billingCycle === 'yearly' ? 'yearly' : 'monthly'
-
-    if (!isAuthenticated) {
-      navigate(`/checkout?billing=${chosenCycle}`)
-      return
-    }
-
-    setIsCreatingCheckout(true)
-    try {
-      const session = await createCheckout({
-        planCode: 'PRO',
-        billingCycle: chosenCycle,
-      })
-      navigate(`/checkout/${session.id}`)
-    } catch (error) {
-      setCheckoutError(
-        error instanceof Error
-          ? error.message
-          : 'চেকআউট শুরু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।'
-      )
-    } finally {
-      setIsCreatingCheckout(false)
-    }
-  }
+  }, [isAuthenticated, userId])
 
   return (
     <PublicLayout
@@ -120,23 +103,13 @@ export default function LandingPage() {
         <PlatformFeaturesSection />
         <HowItWorksSection />
 
-        {checkoutError && (
-          <div className="mx-auto max-w-6xl px-4 pb-4 sm:px-6">
-            <div className="rounded-xl border border-app-error/30 bg-red-50 p-4 text-sm text-app-error">
-              {checkoutError}
-            </div>
-          </div>
-        )}
-
         <PricingSection
           plans={plans}
           selectedBilling={selectedBilling}
           onChangeBilling={setSelectedBilling}
-          onSelectPro={handleSelectPro}
           isAuthenticated={isAuthenticated}
           subscriptionStatus={subscriptionStatus}
           isLoading={isLoadingPlans}
-          isCreatingCheckout={isCreatingCheckout}
           errorMessage={plansError}
           simulatedCheckoutEnabled={simulatedCheckoutEnabled}
           onRetry={loadPlans}

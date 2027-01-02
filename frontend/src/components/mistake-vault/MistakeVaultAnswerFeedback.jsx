@@ -1,6 +1,6 @@
 import { CheckCircle2, HelpCircle, RotateCcw, XCircle } from 'lucide-react'
-import { getBengaliOptionLabel, toBanglaDigits } from '../../utils/examFormat'
-import AIExplanationPanel from '../ai/AIExplanationPanel'
+import { getBengaliOptionLabel } from '../../utils/examFormat'
+import AIExplanationPanel, { AIExplanationTriggerButton } from '../ai/AIExplanationPanel'
 
 export default function MistakeVaultAnswerFeedback({
   feedback,
@@ -14,6 +14,7 @@ export default function MistakeVaultAnswerFeedback({
 
   const isCorrect = feedback.result_status === 'correct'
   const isWrong = feedback.result_status === 'incorrect'
+  const hasAI = Boolean(feedback?.review_id && onRequestAI)
 
   let boxClass = 'border-app-border bg-app-surface text-app-text'
   let headline = 'প্রশ্নটি বাদ দেওয়া হয়েছে।'
@@ -27,7 +28,7 @@ export default function MistakeVaultAnswerFeedback({
     iconClass = 'text-brand-forest'
   } else if (isWrong) {
     boxClass = 'border-app-error/40 bg-red-50 text-app-error'
-    headline = 'উত্তরটি সঠিক হয়নি। আবার অনুশীলন করুন।'
+    headline = ''
     Icon = XCircle
     iconClass = 'text-app-error'
   }
@@ -40,15 +41,9 @@ export default function MistakeVaultAnswerFeedback({
       <div className="flex items-start gap-2.5">
         <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconClass}`} aria-hidden="true" />
         <div>
-          <h2 className="text-base font-bold sm:text-lg">{headline}</h2>
-          <p className="mt-1 text-xs font-medium text-app-text sm:text-sm">
-            আপনার উত্তর:{' '}
-            <strong>
-              {feedback.selected_answer
-                ? getBengaliOptionLabel(feedback.selected_answer)
-                : 'বাদ দেওয়া হয়েছে (—)'}
-            </strong>{' '}
-            • সঠিক উত্তর:{' '}
+          {headline ? <h2 className="text-base font-bold sm:text-lg">{headline}</h2> : null}
+          <p className={`${headline ? 'mt-1' : ''} text-sm font-medium text-app-text sm:text-base`}>
+            সঠিক উত্তর:{' '}
             <strong className="text-brand-forest">
               {getBengaliOptionLabel(feedback.correct_answer)}.{' '}
               {feedback.correct_option_text}
@@ -64,36 +59,33 @@ export default function MistakeVaultAnswerFeedback({
         </div>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-black/10 pt-3 text-xs font-semibold text-app-text sm:text-sm">
-        <div>
-          <span>
-            পরপর সঠিক উত্তর: {toBanglaDigits(feedback.consecutive_correct)} /{' '}
-            {toBanglaDigits(feedback.mastery_threshold)}
-          </span>
-          <span className="ml-3 rounded-md bg-white/80 px-2 py-0.5 text-xs">
-            অবস্থা:{' '}
-            {feedback.status === 'mastered'
-              ? 'আয়ত্তে এসেছে'
-              : feedback.status === 'archived'
-                ? 'আর্কাইভ'
-                : 'চলমান'}
-          </span>
-        </div>
+      {(questionIsActive && onStartAnotherRetry) || hasAI ? (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-3 border-t border-black/10 pt-4">
+          {questionIsActive && onStartAnotherRetry ? (
+            <button
+              type="button"
+              onClick={onStartAnotherRetry}
+              className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl bg-brand-maroon px-4 py-2 text-xs font-semibold text-white hover:bg-brand-maroon/90 sm:text-sm"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>আরেকবার চেষ্টা করুন</span>
+            </button>
+          ) : null}
 
-        {questionIsActive && onStartAnotherRetry ? (
-          <button
-            type="button"
-            onClick={onStartAnotherRetry}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand-maroon px-4 py-2 text-xs font-semibold text-white hover:bg-brand-maroon/90 sm:text-sm"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>আরেকবার চেষ্টা করুন</span>
-          </button>
-        ) : null}
-      </div>
+          {hasAI ? (
+            <AIExplanationTriggerButton
+              buttonLabel="AI দিয়ে বিস্তারিত বুঝুন"
+              state={aiState}
+              onRequest={onRequestAI}
+              onToggleExpand={onToggleAI}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       <AIExplanationPanel
-        visible={Boolean(feedback?.review_id && onRequestAI)}
+        visible={hasAI}
+        showTrigger={false}
         buttonLabel="AI দিয়ে বিস্তারিত বুঝুন"
         state={aiState}
         onRequest={onRequestAI}

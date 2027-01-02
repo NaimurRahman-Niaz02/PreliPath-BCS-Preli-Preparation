@@ -94,11 +94,11 @@ function SidebarContent({ onNavigate }) {
 
       <div className="border-t border-white/10 p-3">
         <Link
-          to="/dashboard"
+          to="/"
           onClick={onNavigate}
           className="flex items-center justify-center rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold text-brand-cream transition hover:bg-white/15"
         >
-          শিক্ষার্থী ড্যাশবোর্ডে যান
+          হোম পেজে যান
         </Link>
       </div>
     </div>

@@ -4,7 +4,6 @@ import { toBanglaDigits } from '../../utils/examFormat'
 export default function ExamProgress({
   answeredCount = 0,
   unansweredCount = 0,
-  markedCount = 0,
   paletteOpen = false,
   onTogglePalette,
 }) {
@@ -16,9 +15,6 @@ export default function ExamProgress({
         </span>
         <span className="font-medium text-app-muted">
           বাকি: {toBanglaDigits(unansweredCount)}
-        </span>
-        <span className="font-semibold text-brand-maroon">
-          পরে দেখব: {toBanglaDigits(markedCount)}
         </span>
       </div>
 

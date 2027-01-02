@@ -146,42 +146,35 @@ export default function MistakeVaultPage() {
   const EmptyIcon = emptyMeta.Icon
   const hasFilters = Boolean(activeQuery || selectedSubjectId || selectedTopicId)
 
-  const queueParams = new URLSearchParams({ mode: 'queue' })
-  if (activeQuery) queueParams.set('q', activeQuery)
-  if (selectedSubjectId) queueParams.set('subject_id', selectedSubjectId)
-  if (selectedTopicId) queueParams.set('topic_id', selectedTopicId)
-  if (selectedSort) queueParams.set('sort', selectedSort)
+  const practiceParams = new URLSearchParams()
+  if (activeQuery) practiceParams.set('q', activeQuery)
+  if (selectedSubjectId) practiceParams.set('subject_id', selectedSubjectId)
+  if (selectedSort) practiceParams.set('sort', selectedSort)
+  const practiceHref = practiceParams.toString()
+    ? `/mistake-vault/practice?${practiceParams.toString()}`
+    : '/mistake-vault/practice'
 
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-2xl font-bold text-app-text sm:text-3xl">ভুলের খাতা</h1>
-            <p className="mt-1 text-sm text-app-muted sm:text-base">
-              পরীক্ষায় ভুল করা ও বাদ পড়া প্রশ্নগুলো পুনরায় অনুশীলন করুন এবং নিজের ভুলগুলো আয়ত্তে আনুন।
-            </p>
-          </div>
-
-          {firstActiveId && (overview?.active_count || 0) > 0 ? (
-            <Link
-              to={`/mistake-vault/${firstActiveId}?${queueParams.toString()}`}
-              className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-xl bg-brand-maroon px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-maroon/90"
-            >
-              <Play className="h-4 w-4" aria-hidden="true" />
-              <span>ভুলের প্রশ্নগুলো অনুশীলন করুন</span>
-            </Link>
-          ) : null}
+        <header className="mb-5 text-center">
+          <h1 className="text-2xl font-bold text-app-text sm:text-3xl">ভুলের খাতা</h1>
         </header>
 
         <div className="space-y-5">
           <MistakeVaultStats overview={overview} isLoading={isLoading && !overview} />
 
-          <MistakeVaultTabs
-            activeStatus={activeStatus}
-            overview={overview}
-            onSelectStatus={(nextStatus) => updateParams({ status: nextStatus })}
-          />
+          {(overview?.active_count || 0) > 0 ? (
+            <div className="flex justify-center">
+              <Link
+                to={practiceHref}
+                className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-brand-maroon px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-maroon/90"
+              >
+                <Play className="h-4 w-4" aria-hidden="true" />
+                <span>ভুলের প্রশ্নগুলো অনুশীলন করুন</span>
+              </Link>
+            </div>
+          ) : null}
 
           <MistakeVaultFilters
             searchInput={searchInput}
@@ -193,12 +186,10 @@ export default function MistakeVaultPage() {
             }}
             subjects={subjects}
             selectedSubjectId={selectedSubjectId}
-            selectedTopicId={selectedTopicId}
             selectedSort={selectedSort}
             onChangeSubject={(nextSubj) =>
               updateParams({ subject_id: nextSubj, topic_id: '' })
             }
-            onChangeTopic={(nextTopic) => updateParams({ topic_id: nextTopic })}
             onChangeSort={(nextSort) => updateParams({ sort: nextSort })}
           />
 

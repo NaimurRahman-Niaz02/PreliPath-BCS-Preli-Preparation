@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   AlertCircle,
-  ArrowLeft,
   Calendar,
   Clock,
   Globe,
-  Layers,
   RefreshCw,
 } from 'lucide-react'
 import {
@@ -19,7 +17,6 @@ import ExamCountdown from '../components/exams/ExamCountdown'
 import ExamInfoGrid from '../components/exams/ExamInfoGrid'
 import ExamInstructions from '../components/exams/ExamInstructions'
 import ExamStartButton from '../components/exams/ExamStartButton'
-import ExamStatusBadge from '../components/exams/ExamStatusBadge'
 import PublicLayout from '../components/layout/PublicLayout'
 import { useAuth } from '../hooks/useAuth'
 import {
@@ -47,11 +44,6 @@ export default function ExamDetailsPage() {
   const [isStarting, setIsStarting] = useState(false)
   const [startError, setStartError] = useState('')
   const [conflictResumePath, setConflictResumePath] = useState('')
-
-  const backTarget =
-    typeof location.state?.from === 'string' && location.state.from.startsWith('/exams')
-      ? location.state.from
-      : '/exams'
 
   const loadDetails = useCallback(async () => {
     if (!examSlug) return
@@ -116,23 +108,14 @@ export default function ExamDetailsPage() {
 
   const exam = detail?.exam || null
   const occurrence = detail?.occurrence || null
-  const isDaily = exam?.availability_type === 'daily_scheduled'
+  const isScheduled = Boolean(occurrence)
+  const isPastPractice = Boolean(occurrence?.is_past_practice || occurrence?.occurrence_status === 'past')
   const mode = exam?.exam_mode || null
   const fullPathForLogin = `${location.pathname}${location.search}`
 
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-4">
-          <Link
-            to={backTarget}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-xs font-semibold text-app-text transition-colors hover:border-brand-forest hover:text-brand-forest sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>আগের তালিকায় ফিরুন</span>
-          </Link>
-        </div>
-
         {isLoading ? (
           <div className="space-y-4">
             <div className="h-40 animate-pulse rounded-2xl border border-app-border bg-app-surface p-6" />
@@ -170,35 +153,9 @@ export default function ExamDetailsPage() {
           <div className="space-y-5">
             {/* A. Header & B. Description */}
             <section className="rounded-2xl border border-app-border bg-app-surface p-5 sm:p-6">
-              <div className="flex flex-wrap items-center gap-2">
-                <span
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-0.5 text-xs font-semibold ${
-                    isDaily
-                      ? 'bg-brand-maroon/10 text-brand-maroon'
-                      : 'bg-brand-forest/10 text-brand-forest'
-                  }`}
-                >
-                  {isDaily ? (
-                    <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>{mode?.name_bn || mode?.name}</span>
-                </span>
-
-                <ExamStatusBadge
-                  occurrenceStatus={occurrence?.occurrence_status}
-                  statusLabel={occurrence?.occurrence_status_bn}
-                  availabilityType={exam.availability_type}
-                />
-              </div>
-
-              <h1 className="mt-3 text-2xl font-bold text-app-text sm:text-3xl">
+              <h1 className="text-2xl font-bold text-app-text sm:text-3xl">
                 {exam.title_bn || exam.title}
               </h1>
-              {exam.title_bn && exam.title && exam.title !== exam.title_bn ? (
-                <p className="mt-1 text-sm font-medium text-app-muted">{exam.title}</p>
-              ) : null}
 
               <div className="mt-4 border-t border-app-border/75 pt-4">
                 <h2 className="text-sm font-bold text-brand-maroon">পরীক্ষার বিবরণ</h2>
@@ -211,7 +168,7 @@ export default function ExamDetailsPage() {
             {/* C. Exam Mode Information Grid */}
             <section className="rounded-2xl border border-app-border bg-app-surface p-5 sm:p-6">
               <h2 className="mb-3.5 text-base font-bold text-app-text sm:text-lg">
-                পরীক্ষার কাঠামো ({mode?.name})
+                পরীক্ষার কাঠামো
               </h2>
               <ExamInfoGrid exam={exam} />
             </section>
@@ -225,7 +182,7 @@ export default function ExamDetailsPage() {
                 সময়সূচি ও প্রাপ্যতা
               </h2>
 
-              {isDaily && occurrence ? (
+              {isScheduled && occurrence ? (
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-app-border bg-app-bg/70 p-3.5">
                     <div className="flex items-center gap-1.5 text-xs font-medium text-app-muted">
@@ -248,9 +205,15 @@ export default function ExamDetailsPage() {
                   </div>
 
                   <div className="rounded-xl border border-brand-maroon/25 bg-brand-cream/45 p-3.5 sm:col-span-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <p className="text-xs font-medium text-app-muted">কাউন্টডাউন ও অবস্থা</p>
+                    <div>
+                      <p className="text-xs font-medium text-app-muted">
+                        {isPastPractice ? 'অনুশীলনের অবস্থা' : 'কাউন্টডাউন ও অবস্থা'}
+                      </p>
+                      {isPastPractice ? (
+                        <p className="mt-1 text-xs font-semibold text-brand-forest sm:text-sm">
+                          নির্ধারিত পরীক্ষার সময় শেষ হয়েছে — এখন অনুশীলনের জন্য উন্মুক্ত। নতুন করে পরীক্ষা দিলে সর্বশেষ ফলাফলটি সংরক্ষিত থাকবে।
+                        </p>
+                      ) : (
                         <div className="mt-1">
                           <ExamCountdown
                             startsAtUtc={occurrence.starts_at_utc}
@@ -261,12 +224,7 @@ export default function ExamDetailsPage() {
                             serverOffsetMs={serverOffsetMs}
                           />
                         </div>
-                      </div>
-                      <ExamStatusBadge
-                        occurrenceStatus={occurrence.occurrence_status}
-                        statusLabel={occurrence.occurrence_status_bn}
-                        availabilityType="daily_scheduled"
-                      />
+                      )}
                     </div>
                   </div>
                 </div>

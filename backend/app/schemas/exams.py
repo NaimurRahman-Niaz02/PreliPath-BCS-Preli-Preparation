@@ -33,7 +33,7 @@ class DailyScheduleConfigPublic(BaseModel):
 
 
 class DailyExamOccurrencePublic(BaseModel):
-    """One dated occurrence of a daily scheduled Quick Commute exam."""
+    """One dated occurrence of a scheduled exam (Quick Commute or scheduled Full Mock)."""
 
     exam_id: uuid.UUID
     code: str
@@ -53,11 +53,12 @@ class DailyExamOccurrencePublic(BaseModel):
     seconds_until_start: int
     seconds_until_end: int
     is_within_window: bool
+    is_past_practice: bool = False
     exam_mode: ExamModePublic
 
 
 class PastExamPublic(BaseModel):
-    """Published on-demand Full Mock exam entry."""
+    """Past exam or published practice exam entry open to all students."""
 
     id: uuid.UUID
     code: str
@@ -69,6 +70,14 @@ class PastExamPublic(BaseModel):
     availability_label_bn: str
     status: str
     published_at: datetime | None = None
+    occurrence_date: str | None = None
+    occurrence_status: str = "past"
+    occurrence_status_bn: str = "পূর্ববর্তী পরীক্ষা"
+    start_time_local: str | None = None
+    timezone: str = "Asia/Dhaka"
+    starts_at_utc: datetime | None = None
+    ended_at_utc: datetime | None = None
+    is_past_practice: bool = True
     exam_mode: ExamModePublic
 
 
@@ -146,6 +155,7 @@ class UserExamContextPublic(BaseModel):
     active_attempt_id: uuid.UUID | None = None
     active_attempt_same_exam: bool = False
     completed_occurrence_attempt_id: uuid.UUID | None = None
+    completed_attempt_id: uuid.UUID | None = None
 
 
 class ExamDetailResponse(BaseModel):

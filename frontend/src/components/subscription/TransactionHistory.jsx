@@ -12,7 +12,10 @@ export default function TransactionHistory({
   errorMessage = '',
 }) {
   return (
-    <div className="rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6">
+    <div
+      id="transactions"
+      className="scroll-mt-20 rounded-2xl border border-app-border bg-app-surface p-5 shadow-xs sm:p-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-start gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-forest/10 text-brand-forest">
@@ -20,10 +23,10 @@ export default function TransactionHistory({
           </div>
           <div>
             <h2 className="text-base font-bold text-app-text">
-              সিমুলেটেড লেনদেনের ইতিহাস
+              লেনদেনের ইতিহাস ও রসিদ
             </h2>
             <p className="mt-0.5 text-xs text-app-muted">
-              এখানে প্রদর্শিত প্রতিটি এন্ট্রি ডেমো/সিমুলেটেড চেকআউট লেনদেন।
+              আপনার সকল সাবস্ক্রিপশন ক্রয় ও পেমেন্ট সংক্রান্ত লেনদেনের বিবরণ।
             </p>
           </div>
         </div>
@@ -40,7 +43,7 @@ export default function TransactionHistory({
         </div>
       ) : transactions.length === 0 ? (
         <div className="mt-4 rounded-xl border border-dashed border-app-border bg-app-bg p-5 text-center text-xs text-app-muted">
-          এখনও কোনো সিমুলেটেড সাবস্ক্রিপশন লেনদেন নেই।
+          এখনও কোনো সাবস্ক্রিপশন লেনদেন নেই।
         </div>
       ) : (
         <div className="mt-4 space-y-2.5">
@@ -63,7 +66,7 @@ export default function TransactionHistory({
                     </span>
                   </div>
                   <p className="text-xs text-app-muted">
-                    তারিখ: {formatSubscriptionDate(tx.created_at)} • রেফারেন্স:{' '}
+                    তারিখ: {formatSubscriptionDate(tx.created_at)} • রসিদ নম্বর:{' '}
                     <span className="font-mono text-[11px] text-app-text">
                       {tx.transaction_reference}
                     </span>
@@ -75,7 +78,7 @@ export default function TransactionHistory({
                     {formatMoney(tx.amount, tx.currency)}
                   </p>
                   <p className="text-[11px] text-app-muted">
-                    মাধ্যম: সিমুলেশন ({tx.currency})
+                    মাধ্যম: কার্ড পেমেন্ট ({tx.currency})
                   </p>
                 </div>
               </div>

@@ -14,22 +14,17 @@ export default function UpcomingExamSection({
 
   return (
     <section aria-labelledby="upcoming-exams-heading" className="space-y-3.5">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <h2
-            id="upcoming-exams-heading"
-            className="text-xl font-bold text-brand-maroon sm:text-2xl"
-          >
-            আসন্ন পরীক্ষা
-          </h2>
-          <p className="mt-0.5 text-xs text-app-muted sm:text-sm">
-            নির্ধারিত সময়সূচি অনুযায়ী অনুষ্ঠিতব্য দৈনিক পরীক্ষা।
-          </p>
-        </div>
+      <div className="flex items-center justify-between gap-2">
+        <h2
+          id="upcoming-exams-heading"
+          className="text-xl font-bold text-brand-maroon sm:text-2xl"
+        >
+          আসন্ন পরীক্ষা
+        </h2>
 
         <Link
           to={seeAllPath}
-          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-forest transition-colors hover:text-brand-maroon sm:text-sm"
+          className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-xs font-semibold text-brand-forest transition-colors hover:text-brand-maroon sm:text-sm"
         >
           <span>সব পরীক্ষা দেখুন</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -62,7 +62,7 @@ export default function SidebarDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end"
+      className="fixed inset-0 z-50 flex justify-end lg:hidden"
       role="dialog"
       aria-modal="true"
       aria-label="প্রধান নেভিগেশন মেনু"
@@ -87,27 +87,27 @@ export default function SidebarDrawer({
           </button>
 
           {isAuthenticated && user ? (
-            <div className="min-w-0 flex-1 rounded-xl border border-app-border bg-app-bg p-2.5">
-              <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-xl border border-app-border bg-app-bg p-2.5">
+              <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-bold text-app-text">
                   {user.full_name}
                 </p>
-                {effectivePlan && (
-                  <span
-                    className={`inline-flex shrink-0 items-center gap-1 rounded px-2 py-0.5 text-[11px] font-bold ${
-                      isPro
-                        ? 'bg-brand-maroon text-white'
-                        : 'bg-brand-cream text-brand-forest'
-                    }`}
-                  >
-                    {isPro && <Crown className="h-3 w-3" aria-hidden="true" />}
-                    <span>{isPro ? 'Pro' : 'Free'}</span>
-                  </span>
-                )}
+                <p className="mt-0.5 truncate text-xs text-app-muted">
+                  {user.email}
+                </p>
               </div>
-              <p className="mt-0.5 truncate text-xs text-app-muted">
-                {user.email}
-              </p>
+              {effectivePlan && (
+                <span
+                  className={`inline-flex shrink-0 items-center gap-1 self-center rounded px-2 py-0.5 text-[11px] font-bold ${
+                    isPro
+                      ? 'bg-brand-maroon text-white'
+                      : 'bg-brand-cream text-brand-forest'
+                  }`}
+                >
+                  {isPro && <Crown className="h-3 w-3" aria-hidden="true" />}
+                  <span>{isPro ? 'Pro' : 'Free'}</span>
+                </span>
+              )}
             </div>
           ) : (
             <div className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl border border-app-border bg-app-bg p-2.5">

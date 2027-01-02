@@ -5,30 +5,10 @@ import ExamPagination from '../components/exams/ExamPagination'
 import PublicLayout from '../components/layout/PublicLayout'
 import { getExamHistory } from '../services/api/examService'
 import {
-  formatDhakaDate,
   formatDhakaDateTime,
   formatScoreBangla,
   toBanglaDigits,
 } from '../utils/examFormat'
-
-function statusBadge(item) {
-  if (item.status === 'in_progress') {
-    return {
-      label: 'চলমান',
-      cls: 'border-brand-maroon/30 bg-brand-cream text-brand-maroon',
-    }
-  }
-  if (item.submission_type === 'timeout' || item.status === 'auto_submitted') {
-    return {
-      label: 'স্বয়ংক্রিয় জমা',
-      cls: 'border-brand-sage/40 bg-brand-sage/15 text-brand-forest',
-    }
-  }
-  return {
-    label: 'জমা সম্পন্ন',
-    cls: 'border-brand-forest/30 bg-emerald-50 text-brand-forest',
-  }
-}
 
 export default function ExamHistoryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -66,20 +46,10 @@ export default function ExamHistoryPage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold text-app-text sm:text-3xl">
-              সাম্প্রতিক ফলাফল ও ইতিহাস
-            </h1>
-            <p className="mt-1 text-sm text-app-muted sm:text-base">
-              আপনার সকল চলমান ও সম্পন্ন পরীক্ষার বিস্তারিত ফলাফল ও পর্যালোচনা।
-            </p>
-          </div>
-          {pagination ? (
-            <p className="text-xs font-semibold text-app-muted sm:text-sm">
-              মোট {toBanglaDigits(pagination.total_items)}টি পরীক্ষা
-            </p>
-          ) : null}
+        <header className="mb-5 text-center">
+          <h1 className="text-2xl font-bold text-app-text sm:text-3xl">
+            সাম্প্রতিক ফলাফল ও ইতিহাস
+          </h1>
         </header>
 
         {errorMessage ? (
@@ -125,7 +95,6 @@ export default function ExamHistoryPage() {
         ) : (
           <div className="space-y-3.5">
             {items.map((item) => {
-              const badge = statusBadge(item)
               const isInProgress = item.status === 'in_progress'
 
               return (
@@ -134,31 +103,16 @@ export default function ExamHistoryPage() {
                   className="flex flex-col justify-between gap-3 rounded-xl border border-app-border bg-app-surface p-4 sm:flex-row sm:items-center"
                 >
                   <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-brand-maroon/10 px-2 py-0.5 text-xs font-semibold text-brand-maroon">
-                        {item.mode_name}
-                      </span>
-                      <span
-                        className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${badge.cls}`}
-                      >
-                        {badge.label}
-                      </span>
-                      {item.occurrence_date ? (
-                        <span className="text-xs text-app-muted">
-                          তারিখ: {formatDhakaDate(item.occurrence_date)}
-                        </span>
-                      ) : null}
-                    </div>
-
                     <h2 className="text-base font-bold text-app-text sm:text-lg">
                       {item.exam_title_bn || item.exam_title}
                     </h2>
 
+                    <p className="flex items-center gap-1 text-xs text-app-muted">
+                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span>{formatDhakaDateTime(item.started_at)}</span>
+                    </p>
+
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-app-muted">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>শুরু: {formatDhakaDateTime(item.started_at)}</span>
-                      </span>
                       <span>প্রশ্ন: {toBanglaDigits(item.actual_question_count)}টি</span>
                       {!isInProgress ? (
                         <>
@@ -178,13 +132,13 @@ export default function ExamHistoryPage() {
 
                   <div className="flex shrink-0 items-center justify-between gap-3 border-t border-app-border/75 pt-3 sm:border-t-0 sm:pt-0">
                     {!isInProgress ? (
-                      <div className="text-left sm:text-right">
-                        <p className="text-sm font-bold text-brand-forest sm:text-base">
-                          {formatScoreBangla(item.total_score)} /{' '}
-                          {formatScoreBangla(item.max_marks)}
-                        </p>
-                        <p className="text-xs font-semibold text-brand-maroon">
-                          {formatScoreBangla(item.percentage)}%
+                      <div className="rounded-xl border border-brand-forest/25 bg-brand-forest/10 px-3.5 py-1.5 text-center">
+                        <p className="text-[11px] font-medium text-app-muted">প্রাপ্ত নম্বর</p>
+                        <p className="text-base font-extrabold text-brand-forest sm:text-lg">
+                          {formatScoreBangla(item.total_score)}{' '}
+                          <span className="text-xs font-semibold text-app-muted">
+                            / {formatScoreBangla(item.max_marks)}
+                          </span>
                         </p>
                       </div>
                     ) : null}

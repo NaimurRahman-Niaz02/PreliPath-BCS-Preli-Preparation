@@ -60,8 +60,16 @@ def _availability_label_bn(availability_type: str) -> str:
     return "যেকোনো সময় অংশগ্রহণ করা যাবে"
 
 
-def serialize_past_exam(exam: Exam) -> dict[str, Any]:
-    """Serialize a published on-demand Full Mock exam entry."""
+def serialize_past_exam(
+    exam: Exam,
+    *,
+    occurrence_date: str | None = None,
+    start_time_local: str | None = None,
+    timezone_name: str = DEFAULT_TIMEZONE,
+    starts_at_utc: datetime | None = None,
+    ended_at_utc: datetime | None = None,
+) -> dict[str, Any]:
+    """Serialize a past or practice-ready exam entry."""
     return {
         "id": exam.id,
         "code": exam.code,
@@ -70,10 +78,18 @@ def serialize_past_exam(exam: Exam) -> dict[str, Any]:
         "title_bn": exam.title_bn,
         "description": exam.description,
         "availability_type": exam.availability_type,
-        "availability_label_bn": _availability_label_bn(exam.availability_type),
+        "availability_label_bn": "পূর্ববর্তী পরীক্ষা — অনুশীলনের জন্য উন্মুক্ত",
         "status": exam.status,
         "published_at": exam.published_at,
-        "exam_mode": serialize_exam_mode(exam.exam_mode),
+        "occurrence_date": occurrence_date,
+        "occurrence_status": "past",
+        "occurrence_status_bn": "অনুশীলনযোগ্য",
+        "start_time_local": start_time_local,
+        "timezone": timezone_name,
+        "starts_at_utc": starts_at_utc,
+        "ended_at_utc": ended_at_utc,
+        "is_past_practice": True,
+        "exam_mode": serialize_exam_mode(exam.exam_mode, exam=exam),
     }
 
 
@@ -171,9 +187,13 @@ def build_fixed_scheduled_occurrence(
     start_local = starts_at_utc.astimezone(tz)
     today_local = now_utc.astimezone(tz).date()
     occ_date = start_local.date()
+    is_past_practice = ends_at_utc <= now_utc
     is_within_window = starts_at_utc <= now_utc < ends_at_utc
 
-    if is_within_window:
+    if is_past_practice:
+        occ_status = "past"
+        occ_status_bn = "পূর্ববর্তী পরীক্ষা"
+    elif is_within_window:
         occ_status = "started"
         occ_status_bn = "শুরু হয়েছে"
     elif occ_date == today_local:
@@ -202,6 +222,7 @@ def build_fixed_scheduled_occurrence(
         "seconds_until_start": max(0, int((starts_at_utc - now_utc).total_seconds())),
         "seconds_until_end": max(0, int((ends_at_utc - now_utc).total_seconds())),
         "is_within_window": is_within_window,
+        "is_past_practice": is_past_practice,
         "exam_mode": serialized_mode,
     }
 
@@ -228,13 +249,14 @@ def _all_upcoming_occurrences(
             )
         )
 
+    # All published exams with an explicit scheduled_start_at (both Quick Commute & Full Mock)
+    # stay in Incoming until their actual exam end time passes.
     fixed_scheduled = list(
         db.scalars(
             select(Exam)
             .options(joinedload(Exam.exam_mode))
             .join(ExamMode, ExamMode.id == Exam.exam_mode_id)
             .where(
-                Exam.availability_type == "daily_scheduled",
                 Exam.status == "published",
                 Exam.scheduled_start_at.is_not(None),
                 ExamMode.is_active.is_(True),
@@ -257,29 +279,135 @@ def _all_upcoming_occurrences(
     return occurrences, serialized_config
 
 
+def _all_past_exams(
+    db: Session,
+    *,
+    q: str = "",
+    now_utc: datetime,
+) -> list[dict[str, Any]]:
+    """Collect ended scheduled exams, past daily dates with frozen papers, and undated on-demand mocks."""
+    from app.services.exams.exam_paper import list_dated_frozen_paper_dates
+
+    current_utc = (
+        now_utc.replace(tzinfo=timezone.utc)
+        if now_utc.tzinfo is None
+        else now_utc.astimezone(timezone.utc)
+    )
+    config = get_daily_schedule_config(db)
+    tz = ZoneInfo(config.timezone_name)
+    past_items: list[tuple[datetime, dict[str, Any]]] = []
+
+    # 1. Fixed-schedule published exams (both quick_commute and full_mock) whose window ended
+    fixed_scheduled = list(
+        db.scalars(
+            select(Exam)
+            .options(joinedload(Exam.exam_mode))
+            .join(ExamMode, ExamMode.id == Exam.exam_mode_id)
+            .where(
+                Exam.status == "published",
+                Exam.scheduled_start_at.is_not(None),
+                ExamMode.is_active.is_(True),
+            )
+        ).all()
+    )
+    for exam in fixed_scheduled:
+        occ = build_fixed_scheduled_occurrence(exam, now_utc=current_utc)
+        if occ["ends_at_utc"] <= current_utc:
+            past_items.append(
+                (
+                    occ["ends_at_utc"],
+                    serialize_past_exam(
+                        exam,
+                        occurrence_date=occ["occurrence_date"],
+                        start_time_local=occ["start_time_local"],
+                        timezone_name=occ["timezone"],
+                        starts_at_utc=occ["starts_at_utc"],
+                        ended_at_utc=occ["ends_at_utc"],
+                    ),
+                )
+            )
+
+    # 2. Past recurring daily_scheduled dates that explicitly have a frozen dated paper
+    recurring_daily = list(
+        db.scalars(
+            select(Exam)
+            .options(joinedload(Exam.exam_mode))
+            .join(ExamMode, ExamMode.id == Exam.exam_mode_id)
+            .where(
+                Exam.availability_type == "daily_scheduled",
+                Exam.status == "published",
+                Exam.scheduled_start_at.is_(None),
+                ExamMode.is_active.is_(True),
+            )
+        ).all()
+    )
+    for exam in recurring_daily:
+        serialized_mode = serialize_exam_mode(exam.exam_mode, exam=exam)
+        duration_seconds = int(serialized_mode["duration_seconds"])
+        for occ_date in list_dated_frozen_paper_dates(db, exam.id):
+            if occ_date.isoformat() in config.cancelled_dates:
+                continue
+            start_local = datetime.combine(occ_date, config.start_time, tzinfo=tz)
+            starts_at_utc = start_local.astimezone(timezone.utc)
+            ends_at_utc = starts_at_utc + timedelta(seconds=duration_seconds)
+            if ends_at_utc <= current_utc:
+                past_items.append(
+                    (
+                        ends_at_utc,
+                        serialize_past_exam(
+                            exam,
+                            occurrence_date=occ_date.isoformat(),
+                            start_time_local=config.start_time_str,
+                            timezone_name=config.timezone_name,
+                            starts_at_utc=starts_at_utc,
+                            ended_at_utc=ends_at_utc,
+                        ),
+                    )
+                )
+
+    # 3. Unscheduled on-demand Full Mock exams (published without scheduled_start_at)
+    on_demand_exams = list(
+        db.scalars(
+            select(Exam)
+            .options(joinedload(Exam.exam_mode))
+            .join(ExamMode, ExamMode.id == Exam.exam_mode_id)
+            .where(
+                Exam.availability_type == "on_demand",
+                Exam.status == "published",
+                Exam.scheduled_start_at.is_(None),
+                ExamMode.is_active.is_(True),
+            )
+        ).all()
+    )
+    for exam in on_demand_exams:
+        sort_dt = exam.published_at or exam.created_at or current_utc
+        if sort_dt.tzinfo is None:
+            sort_dt = sort_dt.replace(tzinfo=timezone.utc)
+        past_items.append((sort_dt, serialize_past_exam(exam)))
+
+    past_items.sort(key=lambda pair: pair[0], reverse=True)
+    serialized = [item for _, item in past_items]
+
+    cleaned = q.strip()
+    if cleaned:
+        serialized = [
+            item for item in serialized if _matches_query_on_occurrence(item, cleaned)
+        ]
+    return serialized
+
+
 def get_exam_overview(
     db: Session,
     *,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """Return counts of upcoming and on-demand exams plus the next daily occurrence."""
+    """Return counts of incoming and past exams plus the next scheduled occurrence."""
     current_utc = now_utc or datetime.now(timezone.utc)
     upcoming, serialized_config = _all_upcoming_occurrences(db, now_utc=current_utc)
-    on_demand_count = int(
-        db.scalar(
-            select(func.count(Exam.id))
-            .join(ExamMode, ExamMode.id == Exam.exam_mode_id)
-            .where(
-                Exam.availability_type == "on_demand",
-                Exam.status == "published",
-                ExamMode.is_active.is_(True),
-            )
-        )
-        or 0
-    )
+    past_all = _all_past_exams(db, now_utc=current_utc)
     return {
         "upcoming_count": len(upcoming),
-        "on_demand_count": on_demand_count,
+        "on_demand_count": len(past_all),
         "daily_schedule_enabled": bool(serialized_config["enabled"]),
         "schedule_config": serialized_config,
         "next_occurrence": upcoming[0] if upcoming else None,
@@ -343,7 +471,7 @@ def list_past_exams(
     page_size: int = DEFAULT_PAGE_SIZE,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """List published on-demand Full Mock exams ordered newest published first."""
+    """List past exams and practice-ready exams ordered newest first."""
     if page < 1:
         raise ExamDomainError(
             "সঠিক পেজ নম্বর নির্বাচন করুন।",
@@ -358,10 +486,8 @@ def list_past_exams(
         )
 
     current_utc = now_utc or datetime.now(timezone.utc)
-    base_stmt = _query_published_past_exams(db, q=q)
-    total_items = int(
-        db.scalar(select(func.count()).select_from(base_stmt.subquery())) or 0
-    )
+    past_all = _all_past_exams(db, q=q, now_utc=current_utc)
+    total_items = len(past_all)
     pagination = _build_pagination(page, page_size, total_items)
     if total_items > 0 and page > pagination["total_pages"]:
         raise ExamDomainError(
@@ -371,9 +497,9 @@ def list_past_exams(
         )
 
     offset = (page - 1) * page_size
-    exams = db.scalars(base_stmt.offset(offset).limit(page_size)).all()
+    sliced = past_all[offset : offset + page_size]
     return {
-        "exams": [serialize_past_exam(exam) for exam in exams],
+        "exams": sliced,
         "pagination": pagination,
         "query": q.strip(),
         "server_time_utc": current_utc,
@@ -388,23 +514,18 @@ def search_exams(
     past_limit: int = 6,
     now_utc: datetime | None = None,
 ) -> dict[str, Any]:
-    """Search across both upcoming daily Quick Commute and on-demand Full Mock exams."""
+    """Search across both incoming scheduled exams and past practice exams."""
     current_utc = now_utc or datetime.now(timezone.utc)
     cleaned = q.strip()
     upcoming, _ = _all_upcoming_occurrences(db, q=cleaned, now_utc=current_utc)
-
-    past_stmt = _query_published_past_exams(db, q=cleaned)
-    past_total = int(
-        db.scalar(select(func.count()).select_from(past_stmt.subquery())) or 0
-    )
-    past_rows = db.scalars(past_stmt.limit(max(1, min(20, past_limit)))).all()
+    past_all = _all_past_exams(db, q=cleaned, now_utc=current_utc)
 
     return {
         "query": cleaned,
         "upcoming": upcoming[: max(1, min(20, upcoming_limit))],
-        "past": [serialize_past_exam(item) for item in past_rows],
+        "past": past_all[: max(1, min(20, past_limit))],
         "upcoming_total": len(upcoming),
-        "past_total": past_total,
+        "past_total": len(past_all),
         "server_time_utc": current_utc,
     }
 
@@ -473,39 +594,34 @@ def get_exam_details(
     schedule_config_payload: dict[str, Any] | None = None
     parsed_occ_date: date | None = None
 
-    if exam.availability_type == "daily_scheduled":
-        if exam.scheduled_start_at is not None:
-            occurrence_payload = build_fixed_scheduled_occurrence(
-                exam, now_utc=current_utc
+    if exam.scheduled_start_at is not None:
+        occurrence_payload = build_fixed_scheduled_occurrence(
+            exam, now_utc=current_utc
+        )
+        if occurrence_date and occurrence_date.strip() != occurrence_payload["occurrence_date"]:
+            raise ExamDomainError(
+                "নির্বাচিত তারিখে এই পরীক্ষার সময়সূচি নেই।",
+                code="occurrence_not_available",
+                status_code=404,
             )
-            if occurrence_date and occurrence_date.strip() != occurrence_payload["occurrence_date"]:
-                raise ExamDomainError(
-                    "নির্বাচিত তারিখে এই পরীক্ষার সময়সূচি নেই।",
-                    code="occurrence_not_available",
-                    status_code=404,
-                )
-            if occurrence_payload["ends_at_utc"] <= current_utc:
-                raise ExamDomainError(
-                    "নির্বাচিত পরীক্ষার সময় ইতিমধ্যেই শেষ হয়ে গেছে।",
-                    code="occurrence_expired",
-                    status_code=404,
-                )
-            parsed_occ_date = date.fromisoformat(
-                str(occurrence_payload["occurrence_date"])
-            )
-        else:
-            config = get_daily_schedule_config(db)
-            schedule_config_payload = serialize_schedule_config(config)
-            occurrence_payload = resolve_daily_occurrence_for_date(
-                exam,
-                config,
-                occurrence_date,
-                serialized_mode=serialized_mode,
-                now_utc=current_utc,
-            )
-            parsed_occ_date = date.fromisoformat(
-                str(occurrence_payload["occurrence_date"])
-            )
+        parsed_occ_date = date.fromisoformat(
+            str(occurrence_payload["occurrence_date"])
+        )
+    elif exam.availability_type == "daily_scheduled":
+        config = get_daily_schedule_config(db)
+        schedule_config_payload = serialize_schedule_config(config)
+        occurrence_payload = resolve_daily_occurrence_for_date(
+            exam,
+            config,
+            occurrence_date,
+            serialized_mode=serialized_mode,
+            now_utc=current_utc,
+            allow_past_with_paper=True,
+            db=db,
+        )
+        parsed_occ_date = date.fromisoformat(
+            str(occurrence_payload["occurrence_date"])
+        )
 
     prepared_count = count_prepared_paper_questions(
         db,
@@ -563,9 +679,9 @@ def get_exam_schedule_occurrence(
         occurrence_date=occurrence_date,
         now_utc=now_utc,
     )
-    if detail["exam"]["availability_type"] != "daily_scheduled" or detail["occurrence"] is None:
+    if detail["occurrence"] is None:
         raise ExamDomainError(
-            "এই পরীক্ষার জন্য নির্ধারিত দৈনিক সময়সূচি নেই।",
+            "এই পরীক্ষার জন্য নির্ধারিত সময়সূচি নেই।",
             code="not_a_scheduled_exam",
             status_code=404,
         )

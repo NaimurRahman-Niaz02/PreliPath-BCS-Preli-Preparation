@@ -40,31 +40,46 @@ export function formatBillingCycleLabel(cycle) {
   return '—'
 }
 
+export const DEFAULT_FREE_FEATURES_BN = [
+  'সকল বিষয়ের প্রশ্নব্যাংক ও টপিকভিত্তিক অনুশীলন',
+  'দৈনিক কুইক কমিউট ও নির্ধারিত মক পরীক্ষায় অংশগ্রহণ',
+  'পরীক্ষার তাৎক্ষণিক ফলাফল ও ভুলের খাতা সংরক্ষণ',
+  'দৈনিক নির্ধারিত সীমায় AI প্রশ্ন ব্যাখ্যা সুবিধা',
+]
+
+export const DEFAULT_PRO_FEATURES_BN = [
+  'ফ্রি প্ল্যানের সকল অনুশীলন ও পরীক্ষার সম্পূর্ণ সুবিধা',
+  'সীমাহীন AI প্রশ্ন ব্যাখ্যা ও তাৎক্ষণিক কনসেপ্ট সমাধান',
+  'AI দুর্বলতা বিশ্লেষণ — বিষয় ও টপিকভিত্তিক ব্যক্তিগত রিপোর্ট',
+  'ব্যক্তিগতকৃত AI স্টাডি প্ল্যান ও দৈনিক অনুশীলন রুটিন',
+  'সীমাহীন ভুলের খাতা রিভিশন ও অগ্রগতি পর্যবেক্ষণ',
+]
+
 export function getTransactionStatusMeta(status) {
   switch (status) {
     case 'successful':
       return {
-        label: 'সফল (সিমুলেটেড)',
+        label: 'সফল',
         badgeClass: 'bg-brand-sage/15 text-brand-forest',
       }
     case 'pending':
       return {
-        label: 'অপেক্ষমাণ (সিমুলেটেড)',
+        label: 'অপেক্ষমাণ',
         badgeClass: 'bg-brand-cream text-brand-maroon',
       }
     case 'cancelled':
       return {
-        label: 'বাতিল (সিমুলেটেড)',
+        label: 'বাতিল',
         badgeClass: 'border border-app-border bg-app-bg text-app-muted',
       }
     case 'expired':
       return {
-        label: 'মেয়াদোত্তীর্ণ (সিমুলেটেড)',
+        label: 'মেয়াদোত্তীর্ণ',
         badgeClass: 'bg-brand-maroon/10 text-brand-maroon',
       }
     default:
       return {
-        label: `${status || 'অজানা'} (সিমুলেটেড)`,
+        label: status || 'অজানা',
         badgeClass: 'border border-app-border bg-app-bg text-app-muted',
       }
   }

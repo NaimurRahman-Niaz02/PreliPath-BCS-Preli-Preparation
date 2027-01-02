@@ -6,11 +6,9 @@ export default function PricingSection({
   plans = [],
   selectedBilling = 'monthly',
   onChangeBilling,
-  onSelectPro,
   isAuthenticated = false,
   subscriptionStatus = null,
   isLoading = false,
-  isCreatingCheckout = false,
   errorMessage = '',
   simulatedCheckoutEnabled = true,
   onRetry,
@@ -31,23 +29,21 @@ export default function PricingSection({
       className="scroll-mt-20 border-t border-app-border bg-app-surface py-12 sm:py-14"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-xl">
-            <span className="inline-block rounded-full bg-brand-cream px-3 py-1 text-xs font-semibold text-brand-maroon">
-              সাবস্ক্রিপশন প্ল্যান
-            </span>
-            <h2 className="mt-2.5 text-2xl font-bold text-app-text sm:text-3xl">
-              আপনার প্রস্তুতির জন্য উপযুক্ত প্ল্যান বেছে নিন
-            </h2>
-            <p className="mt-1.5 text-sm text-app-muted">
-              প্ল্যাটফর্মের কিছু সুবিধা ধাপে ধাপে চালু করা হবে।
-            </p>
-          </div>
+        <div className="mx-auto flex max-w-xl flex-col items-center text-center">
+          <span className="inline-block rounded-full bg-brand-cream px-3 py-1 text-xs font-semibold text-brand-maroon">
+            সাবস্ক্রিপশন প্ল্যান
+          </span>
+          <h2 className="mt-2.5 text-2xl font-bold text-app-text sm:text-3xl">
+            আপনার প্রস্তুতির জন্য উপযুক্ত প্ল্যান বেছে নিন
+          </h2>
+          <p className="mt-1.5 text-sm text-app-muted">
+            প্ল্যাটফর্মের কিছু সুবিধা ধাপে ধাপে চালু করা হবে।
+          </p>
 
           <div
             role="group"
             aria-label="প্রো বিলিং সময়কাল"
-            className="inline-flex self-start rounded-xl border border-app-border bg-app-bg p-1"
+            className="mt-4 inline-flex rounded-xl border border-app-border bg-app-bg p-1"
           >
             <button
               type="button"
@@ -126,21 +122,16 @@ export default function PricingSection({
                 </div>
 
                 <div className="mt-4 border-t border-app-border pt-3 sm:mt-6 sm:pt-4">
-                  {isAuthenticated ? (
-                    <Link
-                      to="/account"
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-app-border bg-app-surface px-2 py-2 text-center text-xs font-semibold text-app-text transition hover:bg-app-bg sm:min-h-[44px] sm:px-4 sm:text-sm"
-                    >
-                      {isPro ? 'মেয়াদ শেষে ফ্রি' : 'সক্রিয় ফ্রি প্ল্যান'}
-                    </Link>
-                  ) : (
-                    <Link
-                      to="/register"
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-brand-forest bg-app-surface px-2 py-2 text-center text-xs font-semibold text-brand-forest transition hover:bg-brand-forest hover:text-white sm:min-h-[44px] sm:px-4 sm:text-sm"
-                    >
-                      বিনামূল্যে শুরু করুন
-                    </Link>
-                  )}
+                  <Link
+                    to="/plans"
+                    className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl border border-brand-forest bg-app-surface px-2 py-2 text-center text-xs font-semibold text-brand-forest transition hover:bg-brand-forest hover:text-white sm:min-h-[44px] sm:px-4 sm:text-sm"
+                  >
+                    {isAuthenticated
+                      ? isPro
+                        ? 'ফ্রি প্ল্যান দেখুন'
+                        : 'সক্রিয় ফ্রি প্ল্যান'
+                      : 'বিনামূল্যে শুরু করুন'}
+                  </Link>
                 </div>
               </article>
 
@@ -175,37 +166,23 @@ export default function PricingSection({
                   </div>
 
                   <p className="mt-2 text-xs leading-relaxed text-app-muted sm:mt-3 sm:text-sm">
-                    মাসিক বা বার্ষিক মেয়াদে সিমুলেটেড চেকআউট সুবিধা।
+                    মাসিক বা বার্ষিক মেয়াদে পূর্ণাঙ্গ বিসিএস প্রিলিমিনারি প্রস্তুতি সুবিধা।
                   </p>
                 </div>
 
                 <div className="mt-4 border-t border-app-border pt-3 sm:mt-6 sm:pt-4">
-                  {isAuthenticated && isPro ? (
-                    <Link
-                      to="/account#subscription"
-                      className="inline-flex min-h-[40px] w-full items-center justify-center rounded-xl bg-brand-forest px-2 py-2 text-center text-xs font-semibold text-white transition hover:bg-brand-forest/90 sm:min-h-[44px] sm:px-4 sm:text-sm"
-                    >
-                      সাবস্ক্রিপশন দেখুন
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={
-                        !simulatedCheckoutEnabled || !activeOption || isCreatingCheckout
-                      }
-                      onClick={() =>
-                        onSelectPro?.(activeOption?.billing_cycle || selectedBilling)
-                      }
-                      className="inline-flex min-h-[40px] w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-brand-maroon px-2 py-2 text-xs font-semibold text-white transition hover:bg-brand-maroon/90 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-[44px] sm:px-4 sm:text-sm"
-                    >
-                      {isCreatingCheckout && (
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      )}
-                      <span>
-                        {!simulatedCheckoutEnabled ? 'চেকআউট বন্ধ' : 'Pro নিন'}
-                      </span>
-                    </button>
-                  )}
+                  <Link
+                    to="/plans"
+                    className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl bg-brand-maroon px-2 py-2 text-xs font-semibold text-white transition hover:bg-brand-maroon/90 sm:min-h-[44px] sm:px-4 sm:text-sm"
+                  >
+                    <span>
+                      {isAuthenticated && isPro
+                        ? 'সাবস্ক্রাইব করা আছে'
+                        : !simulatedCheckoutEnabled
+                          ? 'প্ল্যান দেখুন'
+                          : 'Pro নিন'}
+                    </span>
+                  </Link>
                 </div>
               </article>
             </div>

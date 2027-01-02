@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ArrowLeft, Layers, RefreshCw } from 'lucide-react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Layers, RefreshCw } from 'lucide-react'
+import { useSearchParams } from 'react-router-dom'
 import ExamCard from '../components/exams/ExamCard'
 import ExamPagination from '../components/exams/ExamPagination'
 import ExamSearchBar from '../components/exams/ExamSearchBar'
 import PublicLayout from '../components/layout/PublicLayout'
 import { getPastExams } from '../services/api/examService'
-import { computeServerOffsetMs, toBanglaDigits } from '../utils/examFormat'
+import { computeServerOffsetMs } from '../utils/examFormat'
 
 export default function PastExamsPage() {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -71,30 +71,10 @@ export default function PastExamsPage() {
   return (
     <PublicLayout>
       <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-        <div className="mb-4">
-          <Link
-            to={activeQuery ? `/exams?q=${encodeURIComponent(activeQuery)}` : '/exams'}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-app-border bg-app-surface px-3 py-1.5 text-xs font-semibold text-app-text transition-colors hover:border-brand-forest hover:text-brand-forest sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            <span>পরীক্ষা পেজে ফিরুন</span>
-          </Link>
-        </div>
-
-        <header className="mb-5 flex flex-wrap items-end justify-between gap-2">
-          <div>
-            <h1 className="text-2xl font-bold text-brand-forest sm:text-3xl">
-              পূর্ববর্তী পরীক্ষা
-            </h1>
-            <p className="mt-1 text-sm text-app-muted sm:text-base">
-              যেকোনো সময় অংশগ্রহণযোগ্য প্রকাশিত পূর্ণাঙ্গ মডেল টেস্টসমূহ।
-            </p>
-          </div>
-          {pagination ? (
-            <p className="text-xs font-semibold text-app-muted sm:text-sm">
-              মোট {toBanglaDigits(pagination.total_items)}টি মডেল টেস্ট
-            </p>
-          ) : null}
+        <header className="mb-5 text-center">
+          <h1 className="text-2xl font-bold text-brand-forest sm:text-3xl">
+            পূর্ববর্তী পরীক্ষা
+          </h1>
         </header>
 
         <div className="space-y-5">
@@ -156,7 +136,7 @@ export default function PastExamsPage() {
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
               {exams.map((exam) => (
                 <ExamCard
-                  key={exam.id}
+                  key={`${exam.id}-${exam.occurrence_date || 'ondemand'}`}
                   exam={exam}
                   serverOffsetMs={serverOffsetMs}
                   returnTo={`/exams/past${activeQuery ? `?q=${encodeURIComponent(activeQuery)}` : ''}`}

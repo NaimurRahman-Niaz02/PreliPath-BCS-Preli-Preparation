@@ -246,7 +246,6 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
       '/src/components/ai/StudyPlanDashboardCard.jsx'
     )
     const { default: ProtectedRoute } = await vite.ssrLoadModule('/src/routes/ProtectedRoute.jsx')
-    const { default: DashboardPage } = await vite.ssrLoadModule('/src/pages/DashboardPage.jsx')
     const { default: AppShell } = await vite.ssrLoadModule('/src/components/layout/AppShell.jsx')
 
     const authenticatedAuth = {
@@ -267,7 +266,7 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
       logout: async () => {},
     }
 
-    const renderWithAuth = (node, authValue = authenticatedAuth, initialEntries = ['/dashboard/ai-study-plan']) =>
+    const renderWithAuth = (node, authValue = authenticatedAuth, initialEntries = ['/ai-study-plan']) =>
       renderToStaticMarkup(
         React.createElement(
           AuthContext.Provider,
@@ -278,8 +277,8 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
             React.createElement(
               Routes,
               null,
-              React.createElement(Route, { path: '/dashboard', element: node }),
-              React.createElement(Route, { path: '/dashboard/ai-study-plan', element: node }),
+              React.createElement(Route, { path: '/', element: node }),
+              React.createElement(Route, { path: '/ai-study-plan', element: node }),
               React.createElement(Route, {
                 path: '/login',
                 element: React.createElement('div', null, 'LOGIN_PAGE'),
@@ -371,7 +370,7 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
         })
       )
     )
-    assert.ok(cardActiveHtml.includes('/dashboard/ai-study-plan'))
+    assert.ok(cardActiveHtml.includes('/ai-study-plan'))
     assert.ok(cardActiveHtml.includes('ভুলের খাতা পুনরাবৃত্তি ও অনুশীলন'))
 
     const cardLockedHtml = renderToStaticMarkup(
@@ -386,7 +385,7 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
     assert.ok(cardLockedHtml.includes('/plans'))
     assert.ok(cardLockedHtml.includes('প্রো সুবিধা'))
 
-    // 7. ProtectedRoute redirects unauthenticated users away from /dashboard/ai-study-plan
+    // 7. ProtectedRoute redirects unauthenticated users away from /ai-study-plan
     const unauthHtml = renderToStaticMarkup(
       React.createElement(
         AuthContext.Provider,
@@ -400,12 +399,12 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
         },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-study-plan'] },
+          { initialEntries: ['/ai-study-plan'] },
           React.createElement(
             Routes,
             null,
             React.createElement(Route, {
-              path: '/dashboard/ai-study-plan',
+              path: '/ai-study-plan',
               element: React.createElement(
                 ProtectedRoute,
                 { allowedRoles: ['student', 'admin'] },
@@ -422,11 +421,9 @@ test('AIStudyPlanPage and StudyPlanDashboardCard SSR states, routes, and Auth gu
     )
     assert.equal(unauthHtml, '')
 
-    // 8. DashboardPage renders StudyPlanDashboardCard & AppShell includes nav link
-    const dashHtml = renderWithAuth(React.createElement(DashboardPage), authenticatedAuth, ['/dashboard'])
-    assert.ok(dashHtml.includes('তোমার এআই স্টাডি প্ল্যান'))
+    // 8. AppShell includes study-plan nav link
     const shellHtml = renderWithAuth(React.createElement(AppShell, null, React.createElement('div')))
-    assert.ok(shellHtml.includes('href="/dashboard/ai-study-plan"'))
+    assert.ok(shellHtml.includes('href="/ai-study-plan"'))
   } finally {
     await vite.close()
   }

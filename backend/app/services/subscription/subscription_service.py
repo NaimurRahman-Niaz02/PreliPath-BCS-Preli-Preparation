@@ -217,7 +217,7 @@ def create_simulated_checkout(
     """Create a pending simulated checkout with server-calculated pricing and duration."""
     if not settings.simulated_checkout_enabled:
         raise SubscriptionDomainError(
-            "সিমুলেটেড চেকআউট বর্তমানে সক্রিয় নয়।",
+            "অনলাইন পেমেন্ট সেবা বর্তমানে সাময়িকভাবে বন্ধ আছে।",
             code="simulated_checkout_disabled",
             status_code=503,
         )
@@ -363,7 +363,7 @@ def confirm_simulated_checkout(
         if settled:
             db.commit()
         raise SubscriptionDomainError(
-            "সিমুলেটেড চেকআউট বর্তমানে সক্রিয় নয়।",
+            "অনলাইন পেমেন্ট সেবা বর্তমানে সাময়িকভাবে বন্ধ আছে।",
             code="simulated_checkout_disabled",
             status_code=503,
         )

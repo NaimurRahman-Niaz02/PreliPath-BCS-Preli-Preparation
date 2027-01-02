@@ -132,28 +132,37 @@ def _to_optional_int(value: Any) -> int | None:
         return None
 
 
-def _simplify_gemini_schema(node: Any) -> Any:
+_STRIPPED_SCHEMA_KEYS: frozenset[str] = frozenset(
+    {
+        "minLength",
+        "maxLength",
+        "minItems",
+        "maxItems",
+        "format",
+        "title",
+        "description",
+        "default",
+    }
+)
+
+
+def _simplify_gemini_schema(node: Any, *, _is_field_map: bool = False) -> Any:
     """Strip grammar-heavy JSON Schema keywords that cause Gemini state explosions.
 
     Full length, array bounds, and UUID constraints are still strictly enforced
     by Pydantic (`output_schema.model_validate_json`) immediately after generation.
+    Preserves field names inside `properties` and `$defs` (e.g. a field named `title`).
     """
     if isinstance(node, dict):
-        return {
-            key: _simplify_gemini_schema(value)
-            for key, value in node.items()
-            if key
-            not in {
-                "minLength",
-                "maxLength",
-                "minItems",
-                "maxItems",
-                "format",
-                "title",
-                "description",
-                "default",
-            }
-        }
+        cleaned: dict[str, Any] = {}
+        for key, value in node.items():
+            if not _is_field_map and key in _STRIPPED_SCHEMA_KEYS:
+                continue
+            cleaned[key] = _simplify_gemini_schema(
+                value,
+                _is_field_map=(key in {"properties", "$defs"}),
+            )
+        return cleaned
     if isinstance(node, list):
         return [_simplify_gemini_schema(item) for item in node]
     return node
@@ -245,25 +254,20 @@ class GeminiProvider:
                 self._cached_client_key = cache_key
             return self._cached_client
 
-    def _execute_structured_interaction(
+    def _invoke_model_once(
         self,
         request: AIProviderRequest,
         *,
+        model_name: str,
         output_schema: type[SchemaT],
         max_output_tokens: int,
-        timeout_seconds: int | None = None,
-        simplify_schema: bool = False,
+        timeout_seconds: int,
+        simplify_schema: bool,
     ) -> tuple[SchemaT, str, str | None, int | None, int | None, int | None, int | None, int]:
-        """Shared Gemini Interactions API call + structured Pydantic JSON validation."""
-        self._validate_runtime_configuration()
         client = self._get_client()
-
         raw_schema = output_schema.model_json_schema()
         effective_schema = (
             _simplify_gemini_schema(raw_schema) if simplify_schema else raw_schema
-        )
-        effective_timeout = (
-            self._timeout_seconds if timeout_seconds is None else timeout_seconds
         )
 
         generation_config: dict[str, Any] = {
@@ -279,13 +283,13 @@ class GeminiProvider:
         started_monotonic = time.monotonic()
         try:
             interaction = client.interactions.create(
-                model=self._model,
+                model=model_name,
                 input=request.prompt,
                 system_instruction=request.system_instruction,
                 response_format=cast(Any, response_format),
                 generation_config=cast(Any, generation_config),
                 store=False,
-                timeout=float(effective_timeout),
+                timeout=float(timeout_seconds),
             )
         except _TIMEOUT_EXCEPTIONS as exc:
             logger.warning("Gemini Interactions request timed out (%s)", type(exc).__name__)
@@ -411,7 +415,7 @@ class GeminiProvider:
         raw_id = getattr(interaction, "id", None)
         return (
             validated_output,
-            getattr(interaction, "model", None) or self._model,
+            getattr(interaction, "model", None) or model_name,
             raw_id if isinstance(raw_id, str) and raw_id else None,
             _to_optional_int(getattr(usage, "total_input_tokens", None)),
             _to_optional_int(getattr(usage, "total_output_tokens", None)),
@@ -419,6 +423,60 @@ class GeminiProvider:
             _to_optional_int(getattr(usage, "total_tokens", None)),
             duration_ms,
         )
+
+    def _execute_structured_interaction(
+        self,
+        request: AIProviderRequest,
+        *,
+        output_schema: type[SchemaT],
+        max_output_tokens: int,
+        timeout_seconds: int | None = None,
+        simplify_schema: bool = False,
+    ) -> tuple[SchemaT, str, str | None, int | None, int | None, int | None, int | None, int]:
+        """Shared Gemini Interactions API call + live model fallback + Pydantic validation."""
+        self._validate_runtime_configuration()
+        effective_timeout = (
+            self._timeout_seconds if timeout_seconds is None else timeout_seconds
+        )
+
+        # Preserve single-call behavior for injected unit-test clients; on live traffic,
+        # retry recoverable rate/timeout/503 failures on alternative fast Gemini models.
+        candidate_models = [self._model]
+        if self._injected_client is None:
+            for fallback_model in ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite"):
+                if fallback_model not in candidate_models:
+                    candidate_models.append(fallback_model)
+
+        last_error: AIProviderError | None = None
+        for idx, candidate_model in enumerate(candidate_models):
+            try:
+                return self._invoke_model_once(
+                    request,
+                    model_name=candidate_model,
+                    output_schema=output_schema,
+                    max_output_tokens=max_output_tokens,
+                    timeout_seconds=effective_timeout,
+                    simplify_schema=simplify_schema,
+                )
+            except AIProviderError as exc:
+                last_error = exc
+                is_recoverable = exc.failure_category in {
+                    "timeout",
+                    "rate_limit",
+                    "api_status_error",
+                    "connection_error",
+                    "interaction_incomplete",
+                }
+                if idx + 1 >= len(candidate_models) or not is_recoverable:
+                    raise
+                logger.info(
+                    "Retrying Gemini interaction with fallback model=%s after failure=%s",
+                    candidate_models[idx + 1],
+                    exc.failure_category,
+                )
+
+        assert last_error is not None  # pragma: no cover
+        raise last_error
 
     def generate_question_explanation(
         self,
@@ -468,7 +526,7 @@ class GeminiProvider:
         ) = self._execute_structured_interaction(
             request,
             output_schema=WeaknessAnalysisAIOutput,
-            max_output_tokens=max(self._max_output_tokens, 2500),
+            max_output_tokens=max(self._max_output_tokens, 6144),
             timeout_seconds=max(self._timeout_seconds, 90),
             simplify_schema=True,
         )
@@ -501,7 +559,7 @@ class GeminiProvider:
         ) = self._execute_structured_interaction(
             request,
             output_schema=StudyStrategyAIOutput,
-            max_output_tokens=max(self._max_output_tokens, 4096),
+            max_output_tokens=max(self._max_output_tokens, 6144),
             timeout_seconds=max(self._timeout_seconds, 120),
             simplify_schema=True,
         )

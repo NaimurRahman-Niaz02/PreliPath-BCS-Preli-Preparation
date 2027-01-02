@@ -1,4 +1,4 @@
-import { AlertCircle, ArrowRight, CheckCircle2, Loader2, LogIn, Play } from 'lucide-react'
+import { AlertCircle, ArrowRight, CheckCircle2, Loader2, LogIn, Play, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
 export default function ExamStartButton({
@@ -13,8 +13,18 @@ export default function ExamStartButton({
   onStart,
   loginFromPath = '/exams',
 }) {
-  const isDaily = exam?.availability_type === 'daily_scheduled'
-  const isWindowOpen = !isDaily || Boolean(occurrence?.is_within_window)
+  const isScheduled = Boolean(occurrence)
+  const isPastPractice = Boolean(
+    occurrence?.is_past_practice ||
+      occurrence?.occurrence_status === 'past' ||
+      (!occurrence && exam?.availability_type === 'on_demand')
+  )
+  const isWindowOpen = !isScheduled || Boolean(occurrence?.is_within_window) || isPastPractice
+  const completedAttemptId =
+    userContext?.completed_attempt_id || userContext?.completed_occurrence_attempt_id || null
+  const isLiveCompletedLocked = Boolean(
+    isScheduled && !isPastPractice && occurrence?.is_within_window && completedAttemptId
+  )
 
   if (!isAuthenticated) {
     return (
@@ -34,15 +44,15 @@ export default function ExamStartButton({
     )
   }
 
-  if (userContext?.completed_occurrence_attempt_id) {
+  if (isLiveCompletedLocked) {
     return (
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2 text-sm font-semibold text-brand-forest">
           <CheckCircle2 className="h-4.5 w-4.5 shrink-0" aria-hidden="true" />
-          <span>আপনি এই দৈনিক পরীক্ষায় ইতিমধ্যেই অংশগ্রহণ করেছেন।</span>
+          <span>আপনি এই চলমান পরীক্ষায় ইতিমধ্যেই অংশগ্রহণ করেছেন।</span>
         </div>
         <Link
-          to={`/exam-attempts/${userContext.completed_occurrence_attempt_id}/result`}
+          to={`/exam-attempts/${completedAttemptId}/result`}
           className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-brand-forest px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-forest/90"
         >
           <span>ফলাফল দেখুন</span>
@@ -97,28 +107,52 @@ export default function ExamStartButton({
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
         <button
           type="button"
           disabled={!canStart}
           onClick={onStart}
-          className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-brand-maroon px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-maroon/90 disabled:cursor-not-allowed disabled:bg-app-border disabled:text-app-muted sm:w-auto"
+          className="inline-flex min-h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-brand-maroon px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-maroon/90 disabled:cursor-not-allowed disabled:bg-app-border disabled:text-app-muted sm:w-auto"
         >
           {isStarting ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          ) : completedAttemptId ? (
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
           ) : (
             <Play className="h-4 w-4" aria-hidden="true" />
           )}
-          <span>{isStarting ? 'প্রশ্নপত্র লোড হচ্ছে...' : 'পরীক্ষা শুরু করুন'}</span>
+          <span>
+            {isStarting
+              ? 'প্রশ্নপত্র লোড হচ্ছে...'
+              : isPastPractice
+                ? completedAttemptId
+                  ? 'আবার অনুশীলন করুন'
+                  : 'অনুশীলন শুরু করুন'
+                : 'পরীক্ষা শুরু করুন'}
+          </span>
         </button>
+
+        {isPastPractice && completedAttemptId ? (
+          <Link
+            to={`/exam-attempts/${completedAttemptId}/result`}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-forest bg-app-surface px-4 py-2.5 text-sm font-semibold text-brand-forest transition hover:bg-brand-forest/5 sm:w-auto"
+          >
+            <span>সর্বশেষ ফলাফল দেখুন</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        ) : null}
 
         {!isWindowOpen ? (
           <p className="text-xs font-medium text-brand-maroon">
-            দৈনিক নির্ধারিত শুরুর সময় হলে বাটনটি সক্রিয় হবে।
+            নির্ধারিত শুরুর সময় হলে বাটনটি সক্রিয় হবে।
           </p>
         ) : !paperReady ? (
           <p className="text-xs font-medium text-app-error">
             এই পরীক্ষার প্রশ্নপত্র এখনো প্রস্তুত করা হয়নি।
+          </p>
+        ) : isPastPractice && completedAttemptId ? (
+          <p className="w-full text-xs text-app-muted">
+            নতুন করে অনুশীলন সম্পন্ন করলে আপনার আগের ফলাফলটি সর্বশেষ ফলাফল দিয়ে প্রতিস্থাপিত হবে।
           </p>
         ) : null}
       </div>

@@ -278,7 +278,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: authValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(AIAnalysisPage)
         )
       )
@@ -303,7 +303,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
     assert.ok(dashSavedHtml.includes('তোমার প্রস্তুতির বিশ্লেষণ'))
     assert.ok(dashSavedHtml.includes('দুর্বল বিষয়: ১টি'))
     assert.ok(dashSavedHtml.includes('বাংলাদেশ বিষয়াবলি'))
-    assert.ok(dashSavedHtml.includes('/dashboard/ai-analysis'))
+    assert.ok(dashSavedHtml.includes('/ai-analysis'))
     assert.ok(dashSavedHtml.includes('সম্পূর্ণ বিশ্লেষণ দেখুন'))
 
     const dashEmptyHtml = renderToStaticMarkup(
@@ -334,7 +334,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
     assert.ok(dashFreeDeniedHtml.includes('প্রো সুবিধা'))
     assert.ok(dashFreeDeniedHtml.includes('/plans'))
 
-    // 3. Anonymous users are blocked from /dashboard/ai-analysis by ProtectedRoute
+    // 3. Anonymous users are blocked from /ai-analysis by ProtectedRoute
     const anonAuthValue = {
       ...authValue,
       authStatus: AUTH_STATE.UNAUTHENTICATED,
@@ -347,12 +347,12 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: anonAuthValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(
             Routes,
             null,
             React.createElement(Route, {
-              path: '/dashboard/ai-analysis',
+              path: '/ai-analysis',
               element: React.createElement(
                 ProtectedRoute,
                 { allowedRoles: ['student', 'admin'] },
@@ -381,12 +381,12 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(
             Routes,
             null,
             React.createElement(Route, {
-              path: '/dashboard/ai-analysis',
+              path: '/ai-analysis',
               element: React.createElement(
                 ProtectedRoute,
                 { allowedRoles: ['student', 'admin'] },
@@ -406,7 +406,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: authValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(AIAnalysisPage, {
             initialReport: sampleWeaknessReport,
           })
@@ -417,12 +417,37 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
     assert.ok(fullPageHtml.includes('৮০%'))
     assert.ok(fullPageHtml.includes('সংরক্ষিত বিশ্লেষণ (ক্যাশ)'))
     assert.ok(fullPageHtml.includes('বিশ্লেষণ হালনাগাদ করুন'))
+    assert.ok(!fullPageHtml.includes('তোমার পরীক্ষার ফলাফল ও ভুলের খাতা বিশ্লেষণ করে দুর্বল বিষয়গুলো চিহ্নিত করো।'))
+    assert.ok(!fullPageHtml.includes('(পোস্টগ্রেএসকিউএল তথ্য)'))
+    assert.ok(!fullPageHtml.includes('(Accuracy)'))
+    assert.ok(!fullPageHtml.includes('(Coverage)'))
+    assert.ok(!fullPageHtml.includes('দ্রষ্টব্য:'))
     assert.ok(fullPageHtml.includes('বাংলাদেশ বিষয়াবলি'))
     assert.ok(fullPageHtml.includes('বাংলাদেশের সংবিধান'))
     assert.ok(fullPageHtml.includes('পর্যাপ্ত তথ্য নেই'))
     assert.ok(fullPageHtml.includes('বারবার ভুল হচ্ছে'))
     assert.ok(fullPageHtml.includes('/practice/subject/bangladesh-affairs'))
     assert.ok(fullPageHtml.includes('/mistake-vault?status=active&amp;subject_id=sub-bd&amp;topic_id=top-const'))
+
+    const statsOnlyHtml = renderToStaticMarkup(
+      React.createElement(
+        AuthContext.Provider,
+        { value: authValue },
+        React.createElement(
+          MemoryRouter,
+          { initialEntries: ['/ai-analysis'] },
+          React.createElement(AIAnalysisPage, {
+            initialReport: {
+              ...sampleWeaknessReport,
+              has_saved_analysis: false,
+              analysis: null,
+            },
+          })
+        )
+      )
+    )
+    assert.ok(statsOnlyHtml.includes('AI বিশ্লেষণ তৈরি করুন'))
+    assert.ok(!statsOnlyHtml.includes('এই সময়সীমার পরিসংখ্যান প্রস্তুত রয়েছে।'))
 
     // 5. AIAnalysisPage renders insufficient-data state, error+retry state, and entitlement state
     const noExamsHtml = renderToStaticMarkup(
@@ -431,7 +456,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: authValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(AIAnalysisPage, {
             initialReport: {
               has_sufficient_data: false,
@@ -459,7 +484,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: authValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(AIAnalysisPage, {
             initialReport: sampleWeaknessReport,
             initialErrorState: { status: 'error', message: 'সাময়িক ত্রুটি হয়েছে।' },
@@ -476,7 +501,7 @@ test('AIAnalysisPage, Dashboard summary card, and ProtectedRoute render weakness
         { value: authValue },
         React.createElement(
           MemoryRouter,
-          { initialEntries: ['/dashboard/ai-analysis'] },
+          { initialEntries: ['/ai-analysis'] },
           React.createElement(AIAnalysisPage, {
             initialErrorState: { status: 'entitlement_denied', message: 'সাবস্ক্রিপশন আপডেট করুন।' },
           })

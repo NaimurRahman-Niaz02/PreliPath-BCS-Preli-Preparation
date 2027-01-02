@@ -86,6 +86,13 @@ test('updated landing navigation, drawer, sections, and pricing render cleanly',
       )
     )
     assert.match(visitorNavHtml, /border-0/)
+    assert.match(visitorNavHtml, /lg:hidden/)
+    assert.match(visitorNavHtml, /href="\/results"/)
+    assert.match(visitorNavHtml, /href="\/mistake-vault"/)
+    assert.match(visitorNavHtml, /href="\/ai-analysis"/)
+    assert.match(visitorNavHtml, /href="\/ai-study-plan"/)
+    assert.match(visitorNavHtml, /href="\/plans"/)
+    assert.match(visitorNavHtml, /আপগ্রেড/)
     assert.doesNotMatch(visitorNavHtml, />Free<|>Pro</)
 
     const proNavHtml = renderToStaticMarkup(
@@ -101,7 +108,7 @@ test('updated landing navigation, drawer, sections, and pricing render cleanly',
     )
     assert.match(proNavHtml, />Pro</)
 
-    // 2. SidebarDrawer opens from right, omits PreliPath header/logo & dashboard, keeps close cross on left
+    // 2. SidebarDrawer includes AI Analysis & Study Plan in main menu, centers Pro pill vertically
     const drawerHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,
@@ -120,43 +127,67 @@ test('updated landing navigation, drawer, sections, and pricing render cleanly',
     assert.doesNotMatch(drawerHtml, />ড্যাশবোর্ড</)
     assert.match(drawerHtml, /মেনু বন্ধ করুন/)
     assert.match(drawerHtml, /Admin User/)
+    assert.match(drawerHtml, /self-center/)
+    assert.match(drawerHtml, /href="\/ai-analysis"/)
+    assert.match(drawerHtml, /href="\/ai-study-plan"/)
 
-    // 3. Hero links to /practice and places 2 boxes between text & buttons without top pill
+    // 3. Hero links to /practice & /plans and centers buttons horizontally
     const heroHtml = renderToStaticMarkup(
       React.createElement(MemoryRouter, null, React.createElement(HeroSection))
     )
     assert.doesNotMatch(heroHtml, /বিসিএস প্রিলিমিনারি প্রস্তুতি প্ল্যাটফর্ম/)
     assert.match(heroHtml, /href="\/practice"/)
+    assert.match(heroHtml, /href="\/plans"/)
+    assert.match(heroHtml, /justify-center/)
     assert.match(heroHtml, /বিষয়ভিত্তিক অনুশীলন/)
     assert.match(heroHtml, /পরীক্ষা ও মূল্যায়ন/)
 
-    // 4. TodaysExamSection includes date, remaining time, duration, mark, and note
+    // 4. TodaysExamSection renders 2-line title, HH:MM:SS clock, no +1/-0.5, topic note
     const examHtml = renderToStaticMarkup(
-      React.createElement(MemoryRouter, null, React.createElement(TodaysExamSection))
+      React.createElement(
+        MemoryRouter,
+        null,
+        React.createElement(TodaysExamSection, {
+          initialOverview: {
+            server_time_utc: '2027-01-02T07:00:00Z',
+            next_occurrence: {
+              slug: 'daily-quick-commute',
+              title_bn: 'দৈনিক কুইক কমিউট',
+              occurrence_date: '2027-01-02',
+              start_time_local: '21:00',
+              timezone: 'Asia/Dhaka',
+              starts_at_utc: '2027-01-02T15:00:00Z',
+              ends_at_utc: '2027-01-02T15:30:00Z',
+              exam_mode: { duration_minutes: 30, target_question_count: 50 },
+            },
+          },
+        })
+      )
     )
-    assert.match(examHtml, /আজকের পরীক্ষা/)
-    assert.match(examHtml, /তারিখ/)
-    assert.match(examHtml, /শুরু হতে বাকি/)
-    assert.match(examHtml, /পরীক্ষার সময়কাল/)
-    assert.match(examHtml, /পূর্ণমান/)
-    assert.match(examHtml, /নোট:/)
+    assert.match(examHtml, /দৈনিক কুইক কমিউট/)
+    assert.match(examHtml, /০৮:০০:০০/)
+    assert.match(examHtml, /৫০ নম্বর/)
+    assert.doesNotMatch(examHtml, /\+১|-\০\.৫/)
+    assert.match(examHtml, /সকল টপিক/)
 
-    // 5. Intro deep-green background, Features renamed "প্রস্তুতি নিন" without tags, Steps without tags
+    // 5. Intro, Features, Steps have centered headers, right-side icons, and bottom-right details CTA
     const introHtml = renderToStaticMarkup(React.createElement(PlatformIntroSection))
     assert.match(introHtml, /bg-brand-forest/)
+    assert.match(introHtml, /text-center/)
     assert.match(introHtml, /আপনার বিসিএস প্রস্তুতির একটি নির্ভরযোগ্য সঙ্গী/)
 
     const featuresHtml = renderToStaticMarkup(
       React.createElement(MemoryRouter, null, React.createElement(PlatformFeaturesSection))
     )
     assert.match(featuresHtml, /প্রস্তুতি নিন/)
+    assert.match(featuresHtml, /justify-end/)
     assert.doesNotMatch(featuresHtml, /শীঘ্রই আসছে/)
 
     const stepsHtml = renderToStaticMarkup(React.createElement(HowItWorksSection))
     assert.match(stepsHtml, /যেভাবে এগিয়ে যাবেন/)
     assert.doesNotMatch(stepsHtml, /এখনই সক্রিয়|ধাপে ধাপে চালু হবে/)
 
-    // 6. PricingSection uses side-by-side grid-cols-2, removes bullet points, links to /plans
+    // 6. PricingSection uses centered header, side-by-side grid-cols-2, and links all buttons to /plans
     const pricingHtml = renderToStaticMarkup(
       React.createElement(
         MemoryRouter,

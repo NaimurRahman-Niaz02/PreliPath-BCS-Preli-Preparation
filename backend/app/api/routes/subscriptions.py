@@ -288,9 +288,9 @@ def confirm_checkout(
             is_renewal=bool(meta.get("is_renewal", False)),
         )
         message = (
-            "এই সিমুলেটেড চেকআউটটি ইতিমধ্যেই সম্পন্ন হয়েছে।"
+            "এই পেমেন্টটি ইতিমধ্যেই সম্পন্ন হয়েছে।"
             if already_completed
-            else "সিমুলেটেড পেমেন্ট সফল হয়েছে! আপনার প্রো সাবস্ক্রিপশন এখন সক্রিয়।"
+            else "পেমেন্ট সফল হয়েছে! আপনার প্রো সাবস্ক্রিপশন এখন সক্রিয়।"
         )
         return JSONResponse(
             status_code=status.HTTP_200_OK,
