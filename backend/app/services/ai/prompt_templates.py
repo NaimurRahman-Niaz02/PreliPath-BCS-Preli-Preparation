@@ -162,3 +162,36 @@ def build_weakness_analysis_prompt(
         f"{serialized}\n"
         "</performance_data>"
     )
+
+
+STUDY_STRATEGY_PROMPT_VERSION = "study_strategy_v1"
+
+STUDY_STRATEGY_SYSTEM_INSTRUCTION = (
+    "You are an academic study planner for PreliPath, a BCS Preliminary exam preparation platform in Bangladesh. "
+    "Generate a structured, realistic, personalized study plan strictly from the verified JSON context inside <study_context>. "
+    "Write the plan title, summary, and every task title and description in clear natural Bengali (unless language is 'en', in which case write in clear English). "
+    "Rules:\n"
+    "1. Schedule tasks ONLY on day_number values listed in valid_study_days. Never place any task on rest days.\n"
+    "2. For every day_number, the sum of estimated_minutes of all tasks on that day MUST be less than or equal to preferences.available_minutes_per_day, and each task must be at least 10 minutes (or 5 if budget is small).\n"
+    "3. Use ONLY exact subject_id, topic_id, and exam_id UUIDs present inside <study_context>. Never fabricate UUIDs.\n"
+    "4. Only use activity_type='mistake_vault_review' when mistake_vault.accessible is true AND mistake_vault.active_items > 0.\n"
+    "5. Only use activity_type='quick_commute_exam' or 'full_mock_exam' with a matching real exam_id from exams when an exam of that mode exists and accessible is true. Leave exam_id null for non-exam activities.\n"
+    "6. Never claim historical Anushilon answer accuracy or invent past exam dates from target_bcs_batch. "
+    "If plan_type is 'starter', design an encouraging balanced foundation plan from active question-bank subjects/topics without claiming exam-history personalization.\n"
+    "7. Return strictly valid JSON matching the schema."
+)
+
+
+def build_study_strategy_prompt(
+    *,
+    context_payload: dict[str, Any],
+) -> str:
+    """Build compact prompt for structured BCS study strategy generation."""
+    serialized = json.dumps(context_payload, separators=(",", ":"), ensure_ascii=False)
+    return (
+        "Create a realistic BCS Preliminary study plan based strictly on the verified student data and constraints below.\n"
+        "Respond with JSON matching the schema.\n\n"
+        "<study_context>\n"
+        f"{serialized}\n"
+        "</study_context>"
+    )

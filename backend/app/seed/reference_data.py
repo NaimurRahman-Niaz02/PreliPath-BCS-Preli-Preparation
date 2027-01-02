@@ -110,6 +110,12 @@ PLAN_ENTITLEMENTS_SEED: dict[str, tuple[dict[str, Any], ...]] = {
             "limit_period": "none",
         },
         {
+            "feature_code": "study_strategy",
+            "access_mode": "disabled",
+            "limit_value": None,
+            "limit_period": "none",
+        },
+        {
             "feature_code": "advanced_analytics",
             "access_mode": "disabled",
             "limit_value": None,
@@ -155,6 +161,12 @@ PLAN_ENTITLEMENTS_SEED: dict[str, tuple[dict[str, Any], ...]] = {
         },
         {
             "feature_code": "weakness_analysis",
+            "access_mode": "enabled",
+            "limit_value": None,
+            "limit_period": "none",
+        },
+        {
+            "feature_code": "study_strategy",
             "access_mode": "enabled",
             "limit_value": None,
             "limit_period": "none",

@@ -81,7 +81,7 @@ class PlanEntitlement(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint(
             "feature_code IN ('daily_practice', 'quick_commute_run', 'full_mock_exam', "
             "'mistake_vault_retry', 'ai_explanation', 'weakness_analysis', "
-            "'advanced_analytics', 'basic_results')",
+            "'study_strategy', 'advanced_analytics', 'basic_results')",
             name="feature_code",
         ),
         CheckConstraint(

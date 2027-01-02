@@ -9,10 +9,11 @@ import {
   UserCog,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import StudyPlanDashboardCard from '../components/ai/StudyPlanDashboardCard'
 import WeaknessDashboardCard from '../components/ai/WeaknessDashboardCard'
 import AppShell from '../components/layout/AppShell'
 import { useAuth } from '../hooks/useAuth'
-import { getLatestWeaknessAnalysis } from '../services/api/aiService'
+import { getCurrentStudyPlan, getLatestWeaknessAnalysis } from '../services/api/aiService'
 import { mapAIExplanationError } from '../utils/aiErrorFormat'
 
 export default function DashboardPage() {
@@ -20,10 +21,14 @@ export default function DashboardPage() {
   const [weaknessLatest, setWeaknessLatest] = useState(null)
   const [isLoadingWeakness, setIsLoadingWeakness] = useState(true)
   const [weaknessError, setWeaknessError] = useState(null)
+  const [studyPlanCurrent, setStudyPlanCurrent] = useState(null)
+  const [isLoadingStudyPlan, setIsLoadingStudyPlan] = useState(true)
+  const [studyPlanError, setStudyPlanError] = useState(null)
 
   useEffect(() => {
     let active = true
     setIsLoadingWeakness(true)
+    setIsLoadingStudyPlan(true)
     getLatestWeaknessAnalysis('last_30_days')
       .then((res) => {
         if (active) {
@@ -40,6 +45,25 @@ export default function DashboardPage() {
       .finally(() => {
         if (active) {
           setIsLoadingWeakness(false)
+        }
+      })
+
+    getCurrentStudyPlan()
+      .then((res) => {
+        if (active) {
+          setStudyPlanCurrent(res)
+          setStudyPlanError(null)
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setStudyPlanCurrent(null)
+          setStudyPlanError(mapAIExplanationError(error))
+        }
+      })
+      .finally(() => {
+        if (active) {
+          setIsLoadingStudyPlan(false)
         }
       })
     return () => {
@@ -124,6 +148,12 @@ export default function DashboardPage() {
           latestData={weaknessLatest}
           isLoading={isLoadingWeakness}
           errorState={weaknessError}
+        />
+
+        <StudyPlanDashboardCard
+          planResponse={studyPlanCurrent}
+          isLoading={isLoadingStudyPlan}
+          errorState={studyPlanError}
         />
 
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">

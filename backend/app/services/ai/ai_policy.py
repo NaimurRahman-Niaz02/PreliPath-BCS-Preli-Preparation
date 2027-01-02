@@ -18,8 +18,10 @@ from app.services.subscription import get_user_subscription_status
 
 AI_EXPLANATION_FEATURE_CODE = "ai_explanation"
 WEAKNESS_ANALYSIS_FEATURE_CODE = "weakness_analysis"
+STUDY_STRATEGY_FEATURE_CODE = "study_strategy"
 EXPLAIN_QUESTION_TYPE = "explain_question"
 WEAKNESS_ANALYSIS_TYPE = "weakness_analysis"
+STUDY_STRATEGY_TYPE = "study_strategy"
 
 
 @dataclass(frozen=True)

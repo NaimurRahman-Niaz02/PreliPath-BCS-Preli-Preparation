@@ -1,12 +1,16 @@
 """Deterministic offline AI provider for automated tests and permitted local dev."""
 
 import hashlib
+import json
+import re
 import uuid
 
 from app.schemas.ai import (
     MistakePatternAnalysis,
     OptionExplanation,
     QuestionExplanationAIOutput,
+    StudyStrategyAIOutput,
+    StudyStrategyTaskAIOutput,
     WeaknessAnalysisAIOutput,
     WeaknessRecommendation,
     WeakSubjectAnalysis,
@@ -15,6 +19,7 @@ from app.schemas.ai import (
 from app.services.ai.providers.base import (
     AIProviderRequest,
     AIProviderResult,
+    AIStudyStrategyProviderResult,
     AIWeaknessProviderResult,
 )
 
@@ -314,5 +319,353 @@ class MockAIProvider:
             output_tokens=340,
             thought_tokens=0,
             total_tokens=560,
+            duration_ms=2,
+        )
+
+    def generate_study_strategy(
+        self,
+        request: AIProviderRequest,
+    ) -> AIStudyStrategyProviderResult:
+        """Deterministically build a realistic structured BCS study plan from context."""
+        ctx = dict(request.context_summary or {})
+        if not ctx:
+            match = re.search(
+                r"<study_context>\s*(.*?)\s*</study_context>",
+                request.prompt,
+                re.DOTALL,
+            )
+            if match:
+                try:
+                    ctx = json.loads(match.group(1))
+                except json.JSONDecodeError:
+                    ctx = {}
+
+        prefs = ctx.get("preferences") or {}
+        duration_days = int(prefs.get("duration_days") or 7)
+        daily_budget = max(15, int(prefs.get("available_minutes_per_day") or 90))
+        intensity = str(prefs.get("intensity") or "balanced")
+        language = str(prefs.get("language") or request.language or "bn")
+        plan_type = str(ctx.get("plan_type") or "starter")
+
+        valid_days = list(ctx.get("valid_study_days") or [])
+        if not valid_days:
+            valid_days = [
+                {"day_number": i, "weekday": (i - 1) % 7}
+                for i in range(1, duration_days + 1)
+            ]
+
+        subjects = list(ctx.get("subjects") or [])
+        topics = list(ctx.get("topics") or [])
+        vault = ctx.get("mistake_vault") or {}
+        vault_accessible = bool(vault.get("accessible"))
+        active_mistakes = int(vault.get("active_items") or 0)
+
+        exams = list(ctx.get("exams") or [])
+        quick_exam = next(
+            (e for e in exams if e.get("mode_code") == "quick_commute" and e.get("accessible")),
+            None,
+        )
+        full_exam = next(
+            (e for e in exams if e.get("mode_code") == "full_mock" and e.get("accessible")),
+            None,
+        )
+
+        # Group topics by subject_id for grounded assignments.
+        topics_by_subject: dict[str, list[dict]] = {}
+        for t in topics:
+            sid = str(t.get("subject_id"))
+            topics_by_subject.setdefault(sid, []).append(t)
+
+        # Order subjects: focus/weak first, then moderate/other.
+        focus_ids = {str(fid) for fid in (prefs.get("focus_subject_ids") or [])}
+
+        def _subj_sort_key(s: dict) -> tuple[int, int, str]:
+            sid = str(s.get("subject_id"))
+            cls_rank = {"weak": 0, "moderate": 1, "insufficient_data": 2, "strong": 3}.get(
+                str(s.get("classification") or "insufficient_data"), 2
+            )
+            focus_rank = 0 if sid in focus_ids else 1
+            return (focus_rank, cls_rank, str(s.get("name") or ""))
+
+        ordered_subjects = sorted(subjects, key=_subj_sort_key)
+
+        tasks: list[StudyStrategyTaskAIOutput] = []
+        subj_idx = 0
+        quick_used = 0
+        full_used = 0
+
+        for pos_idx, day_info in enumerate(valid_days):
+            day_number = int(day_info["day_number"])
+            remaining = daily_budget
+            day_tasks: list[StudyStrategyTaskAIOutput] = []
+
+            subj = (
+                ordered_subjects[subj_idx % len(ordered_subjects)]
+                if ordered_subjects
+                else None
+            )
+            subj_idx += 1
+            sid = uuid.UUID(str(subj["subject_id"])) if subj else None
+            subj_name = str(subj.get("name") or "বিসিএস বিষয়") if subj else "সাধারণ প্রস্তুতি"
+            subj_topics = topics_by_subject.get(str(sid), []) if sid else []
+            topic = subj_topics[pos_idx % len(subj_topics)] if subj_topics else None
+            tid = uuid.UUID(str(topic["topic_id"])) if topic else None
+            topic_name = str(topic.get("name")) if topic else None
+
+            is_weekly_review = (day_number % 7 == 0) or (
+                pos_idx == len(valid_days) - 1 and len(valid_days) >= 3
+            )
+
+            # Task 1: Core study or weekly revision
+            primary_target = (
+                min(remaining, max(15, int(daily_budget * 0.5)))
+                if daily_budget >= 35
+                else remaining
+            )
+            if is_weekly_review:
+                title = (
+                    f"Weekly Revision: {subj_name}"
+                    if language == "en"
+                    else f"সাপ্তাহিক পুনরালোচনা: {subj_name}"
+                )
+                desc = (
+                    f"Consolidate notes and key concepts covered this week in {subj_name}."
+                    if language == "en"
+                    else f"এই সপ্তাহে পড়া {subj_name} ও গুরুত্বপূর্ণ সূত্র-তথ্য দ্রুত রিভিশন দিন।"
+                )
+                day_tasks.append(
+                    StudyStrategyTaskAIOutput(
+                        day_number=day_number,
+                        title=title,
+                        description=desc,
+                        activity_type="weekly_revision",
+                        priority="high",
+                        subject_id=sid,
+                        topic_id=tid,
+                        exam_id=None,
+                        estimated_minutes=primary_target,
+                    )
+                )
+            else:
+                focus_label = f"{subj_name} — {topic_name}" if topic_name else subj_name
+                is_weak = subj and subj.get("classification") == "weak"
+                title = (
+                    f"Topic Revision: {focus_label}"
+                    if language == "en"
+                    else f"টপিক রিভিশন: {focus_label}"
+                )
+                desc = (
+                    f"Study core BCS Preliminary concepts for {focus_label}."
+                    if language == "en"
+                    else f"{focus_label} অধ্যায়ের মূল ধারণা, নোট ও গুরুত্বপূর্ণ তথ্য মনোযোগ দিয়ে পড়ুন।"
+                )
+                day_tasks.append(
+                    StudyStrategyTaskAIOutput(
+                        day_number=day_number,
+                        title=title,
+                        description=desc,
+                        activity_type="topic_revision",
+                        priority="high" if is_weak else "medium",
+                        subject_id=sid,
+                        topic_id=tid,
+                        exam_id=None,
+                        estimated_minutes=primary_target,
+                    )
+                )
+            remaining -= primary_target
+
+            # Task 2 (if time allows): Exam, Mistake Vault, or Anushilon Practice
+            if remaining >= 15:
+                added_second = False
+                if (
+                    full_exam is not None
+                    and remaining >= 60
+                    and pos_idx in {len(valid_days) - 1, max(1, len(valid_days) // 2)}
+                    and full_used < 2
+                ):
+                    full_used += 1
+                    ex_mins = min(remaining, 60)
+                    day_tasks.append(
+                        StudyStrategyTaskAIOutput(
+                            day_number=day_number,
+                            title=(
+                                f"Full Mock Exam: {full_exam['title']}"
+                                if language == "en"
+                                else f"পূর্ণাঙ্গ মক পরীক্ষা: {full_exam['title']}"
+                            ),
+                            description=(
+                                "Complete a timed Full Mock examination and review the scorecard."
+                                if language == "en"
+                                else "নির্ধারিত সময়ের মধ্যে পূর্ণাঙ্গ মক পরীক্ষা দিয়ে নিজের অবস্থান যাচাই করুন।"
+                            ),
+                            activity_type="full_mock_exam",
+                            priority="high",
+                            subject_id=None,
+                            topic_id=None,
+                            exam_id=uuid.UUID(str(full_exam["exam_id"])),
+                            estimated_minutes=ex_mins,
+                        )
+                    )
+                    remaining -= ex_mins
+                    added_second = True
+                elif (
+                    quick_exam is not None
+                    and remaining >= 30
+                    and pos_idx % 3 == 2
+                    and quick_used < 4
+                ):
+                    quick_used += 1
+                    ex_mins = min(remaining, 30)
+                    day_tasks.append(
+                        StudyStrategyTaskAIOutput(
+                            day_number=day_number,
+                            title=(
+                                f"Quick Commute Exam: {quick_exam['title']}"
+                                if language == "en"
+                                else f"কুইক কমিউট পরীক্ষা: {quick_exam['title']}"
+                            ),
+                            description=(
+                                "Take today's timed Quick Commute exam to build speed and accuracy."
+                                if language == "en"
+                                else "দৈনিক কুইক কমিউট পরীক্ষায় অংশ নিয়ে সময় ব্যবস্থাপনা ও সঠিকতা বাড়ান।"
+                            ),
+                            activity_type="quick_commute_exam",
+                            priority="medium",
+                            subject_id=None,
+                            topic_id=None,
+                            exam_id=uuid.UUID(str(quick_exam["exam_id"])),
+                            estimated_minutes=ex_mins,
+                        )
+                    )
+                    remaining -= ex_mins
+                    added_second = True
+                elif (
+                    vault_accessible
+                    and active_mistakes > 0
+                    and pos_idx % 2 == 1
+                ):
+                    mv_mins = min(remaining, 25 if intensity == "relaxed" else 30)
+                    day_tasks.append(
+                        StudyStrategyTaskAIOutput(
+                            day_number=day_number,
+                            title=(
+                                "Mistake Vault Retry"
+                                if language == "en"
+                                else "ভুলের খাতা পুনরাবৃত্তি ও অনুশীলন"
+                            ),
+                            description=(
+                                f"Re-solve active questions ({active_mistakes} pending) from your Mistake Vault."
+                                if language == "en"
+                                else f"ভুলের খাতায় থাকা সক্রিয় প্রশ্নগুলো ({active_mistakes}টি) পুনরায় অনুশীলন করে আয়ত্তে আনুন।"
+                            ),
+                            activity_type="mistake_vault_review",
+                            priority="high",
+                            subject_id=sid,
+                            topic_id=None,
+                            exam_id=None,
+                            estimated_minutes=mv_mins,
+                        )
+                    )
+                    remaining -= mv_mins
+                    added_second = True
+
+                if not added_second and remaining >= 10:
+                    pr_mins = (
+                        min(remaining, 35)
+                        if intensity != "relaxed"
+                        else min(remaining, 25)
+                    )
+                    focus_label = f"{subj_name}" if not topic_name else f"{subj_name} ({topic_name})"
+                    day_tasks.append(
+                        StudyStrategyTaskAIOutput(
+                            day_number=day_number,
+                            title=(
+                                f"Anushilon Practice: {focus_label}"
+                                if language == "en"
+                                else f"অনুশীলন: {focus_label}"
+                            ),
+                            description=(
+                                "Solve MCQ questions carefully in Anushilon and read explanations."
+                                if language == "en"
+                                else "অনুশীলন পাতায় বিষয়ভিত্তিক প্রশ্ন সমাধান করে ব্যাখ্যাগুলো ভালোভাবে দেখুন।"
+                            ),
+                            activity_type="anushilon_practice",
+                            priority="medium",
+                            subject_id=sid,
+                            topic_id=tid,
+                            exam_id=None,
+                            estimated_minutes=pr_mins,
+                        )
+                    )
+                    remaining -= pr_mins
+
+            # Task 3 (for intensive schedules with remaining minutes)
+            if intensity == "intensive" and remaining >= 15 and ordered_subjects:
+                next_subj = ordered_subjects[(subj_idx) % len(ordered_subjects)]
+                next_sid = uuid.UUID(str(next_subj["subject_id"]))
+                next_name = str(next_subj.get("name") or "বিসিএস বিষয়")
+                extra_mins = min(remaining, 25)
+                day_tasks.append(
+                    StudyStrategyTaskAIOutput(
+                        day_number=day_number,
+                        title=(
+                            f"Rapid MCQ Drill: {next_name}"
+                            if language == "en"
+                            else f"দ্রুত অনুশীলন: {next_name}"
+                        ),
+                        description=(
+                            f"Do a quick practice set on {next_name} before wrapping up."
+                            if language == "en"
+                            else f"দিনের শেষে {next_name} বিষয়ে দ্রুত কিছু প্রশ্ন চর্চা করুন।"
+                        ),
+                        activity_type="anushilon_practice",
+                        priority="low",
+                        subject_id=next_sid,
+                        topic_id=None,
+                        exam_id=None,
+                        estimated_minutes=extra_mins,
+                    )
+                )
+
+            tasks.extend(day_tasks)
+
+        if language == "en":
+            plan_title = (
+                f"{duration_days}-Day Foundation BCS Study Plan"
+                if plan_type == "starter"
+                else f"{duration_days}-Day Personalized BCS Study Plan"
+            )
+            plan_summary = (
+                "Balanced foundation plan built from active PreliPath subjects, topics, and available exams."
+                if plan_type == "starter"
+                else "Personalized schedule prioritizing your weak subjects, active Mistake Vault items, and exam practice."
+            )
+        else:
+            plan_title = (
+                f"{duration_days} দিনের বিসিএস প্রারম্ভিক স্টাডি প্ল্যান"
+                if plan_type == "starter"
+                else f"{duration_days} দিনের ব্যক্তিগত বিসিএস স্টাডি প্ল্যান"
+            )
+            plan_summary = (
+                "এখনো পর্যাপ্ত পরীক্ষার ফলাফল না থাকায় সক্রিয় বিষয়, টপিক ও উপলব্ধ পরীক্ষার সমন্বয়ে একটি ভারসাম্যপূর্ণ প্রারম্ভিক পরিকল্পনা তৈরি করা হয়েছে।"
+                if plan_type == "starter"
+                else "আপনার পরীক্ষার দুর্বলতা বিশ্লেষণ ও ভুলের খাতার তথ্যের ভিত্তিতে দুর্বল বিষয়, পুনরাবৃত্তি এবং পরীক্ষার সমন্বয়ে এই কাস্টম স্টাডি প্ল্যান তৈরি করা হয়েছে।"
+            )
+
+        output = StudyStrategyAIOutput(
+            title=plan_title,
+            summary=plan_summary,
+            tasks=tasks,
+        )
+        digest = hashlib.sha256(request.prompt.encode("utf-8")).hexdigest()[:12]
+        return AIStudyStrategyProviderResult(
+            output=output,
+            provider=self.provider_name,
+            model=self._model,
+            provider_request_id=f"mock-ss-{digest}",
+            input_tokens=280,
+            output_tokens=620,
+            thought_tokens=0,
+            total_tokens=900,
             duration_ms=2,
         )

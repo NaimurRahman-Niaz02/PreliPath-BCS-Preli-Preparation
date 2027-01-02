@@ -16,7 +16,13 @@ from app.models.examination import (
     ExamMode,
     ExamQuestion,
 )
-from app.models.learning import AIInteraction, MistakeVaultItem, MistakeVaultReview
+from app.models.learning import (
+    AIInteraction,
+    MistakeVaultItem,
+    MistakeVaultReview,
+    StudyPlan,
+    StudyPlanTask,
+)
 from app.models.practice import PracticeSession, PracticeSessionQuestion
 from app.models.question_bank import Question, QuestionImportBatch, Subject, Topic
 from app.models.subscription import (
@@ -51,6 +57,8 @@ __all__ = [
     "PracticeSessionQuestion",
     "Question",
     "QuestionImportBatch",
+    "StudyPlan",
+    "StudyPlanTask",
     "Subject",
     "Subscription",
     "SubscriptionPlan",

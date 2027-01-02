@@ -57,6 +57,8 @@ EXPECTED_TABLES: frozenset[str] = frozenset(
         "user_daily_usage",
         "mistake_vault_items",
         "mistake_vault_reviews",
+        "study_plans",
+        "study_plan_tasks",
         "ai_interactions",
         "platform_settings",
         "admin_audit_logs",
@@ -165,7 +167,7 @@ def test_model_relationships_end_to_end(db_session: Session) -> None:
     assert exam_mode is not None and pro_plan is not None
     assert len(subject.topics) >= 1
     assert len(topic.questions) >= 1
-    assert len(pro_plan.entitlements) == 8
+    assert len(pro_plan.entitlements) == 9
 
     attempt = ExamAttempt(
         user_id=user.id,

@@ -13,7 +13,7 @@ from app.db.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 if TYPE_CHECKING:
     from app.models.authentication import AuthAccount, AuthSession, PasswordResetToken
     from app.models.examination import ExamAttempt
-    from app.models.learning import AIInteraction, MistakeVaultItem
+    from app.models.learning import AIInteraction, MistakeVaultItem, StudyPlan
     from app.models.practice import PracticeSession
     from app.models.subscription import PaymentTransaction, Subscription, UserDailyUsage
 
@@ -73,6 +73,9 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="user", passive_deletes=True
     )
     ai_interactions: Mapped[list[AIInteraction]] = relationship(
+        back_populates="user", passive_deletes=True
+    )
+    study_plans: Mapped[list[StudyPlan]] = relationship(
         back_populates="user", passive_deletes=True
     )
 

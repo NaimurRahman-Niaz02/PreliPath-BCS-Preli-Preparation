@@ -28,6 +28,13 @@ from app.services.ai.providers import (
     QuestionExplainerProvider,
     get_ai_provider,
 )
+from app.services.ai.study_plan_service import (
+    generate_or_get_study_plan,
+    get_current_study_plan,
+    get_study_plan_by_id,
+    list_study_plan_history,
+    update_study_plan_task_status,
+)
 from app.services.ai.weakness_analysis_service import (
     compute_weakness_statistics,
     generate_or_get_weakness_analysis,

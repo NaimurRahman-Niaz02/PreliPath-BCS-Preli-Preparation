@@ -51,11 +51,16 @@ except ImportError:  # pragma: no cover
     )
 
 from app.core.config import settings
-from app.schemas.ai import QuestionExplanationAIOutput, WeaknessAnalysisAIOutput
+from app.schemas.ai import (
+    QuestionExplanationAIOutput,
+    StudyStrategyAIOutput,
+    WeaknessAnalysisAIOutput,
+)
 from app.services.ai.providers.base import (
     AIProviderError,
     AIProviderRequest,
     AIProviderResult,
+    AIStudyStrategyProviderResult,
     AIWeaknessProviderResult,
 )
 
@@ -468,6 +473,39 @@ class GeminiProvider:
             simplify_schema=True,
         )
         return AIWeaknessProviderResult(
+            output=output,
+            provider=self.provider_name,
+            model=model,
+            provider_request_id=req_id,
+            input_tokens=in_tok,
+            output_tokens=out_tok,
+            thought_tokens=thought_tok,
+            total_tokens=total_tok,
+            duration_ms=duration_ms,
+        )
+
+    def generate_study_strategy(
+        self,
+        request: AIProviderRequest,
+    ) -> AIStudyStrategyProviderResult:
+        """Call Gemini Interactions API (`v1beta/interactions`) for Study Strategy."""
+        (
+            output,
+            model,
+            req_id,
+            in_tok,
+            out_tok,
+            thought_tok,
+            total_tok,
+            duration_ms,
+        ) = self._execute_structured_interaction(
+            request,
+            output_schema=StudyStrategyAIOutput,
+            max_output_tokens=max(self._max_output_tokens, 4096),
+            timeout_seconds=max(self._timeout_seconds, 120),
+            simplify_schema=True,
+        )
+        return AIStudyStrategyProviderResult(
             output=output,
             provider=self.provider_name,
             model=model,

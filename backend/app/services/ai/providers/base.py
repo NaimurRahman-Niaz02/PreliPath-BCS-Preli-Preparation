@@ -3,7 +3,11 @@
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from app.schemas.ai import QuestionExplanationAIOutput, WeaknessAnalysisAIOutput
+from app.schemas.ai import (
+    QuestionExplanationAIOutput,
+    StudyStrategyAIOutput,
+    WeaknessAnalysisAIOutput,
+)
 
 
 class AIProviderError(Exception):
@@ -65,6 +69,21 @@ class AIWeaknessProviderResult:
     duration_ms: int = 0
 
 
+@dataclass(frozen=True)
+class AIStudyStrategyProviderResult:
+    """Validated study-strategy output paired with non-sensitive telemetry."""
+
+    output: StudyStrategyAIOutput
+    provider: str
+    model: str
+    provider_request_id: str | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    thought_tokens: int | None = None
+    total_tokens: int | None = None
+    duration_ms: int = 0
+
+
 class QuestionExplainerProvider(Protocol):
     """Interface implemented by all PreliPath AI providers."""
 
@@ -87,3 +106,9 @@ class QuestionExplainerProvider(Protocol):
         request: AIProviderRequest,
     ) -> AIWeaknessProviderResult:
         """Generate and return a schema-validated weakness analysis."""
+
+    def generate_study_strategy(
+        self,
+        request: AIProviderRequest,
+    ) -> AIStudyStrategyProviderResult:
+        """Generate and return a schema-validated structured study plan."""
